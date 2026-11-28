@@ -68,7 +68,7 @@ spec:
             requests:
               memory: "5Gi"
             limits:
-              memory: "6Gi"
+              memory: "7Gi"
           securityContext:
             allowPrivilegeEscalation: false
       volumes:
