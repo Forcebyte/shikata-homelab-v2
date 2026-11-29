@@ -1,0 +1,40 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: gtnh-daily-restart
+  namespace: gregtech
+spec:
+  schedule: "30 3 * * *"
+  timeZone: America/Toronto
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          serviceAccountName: gtnh-restart
+          restartPolicy: Never
+          containers:
+            - name: kubectl
+              image: bitnami/kubectl:latest
+              imagePullPolicy: IfNotPresent
+              resources:
+                limits:
+                  cpu: 200m
+                  memory: 128Mi
+                requests:
+                  cpu: 50m
+                  memory: 16Mi
+              command:
+                - /bin/bash
+                - -ceu
+                - |
+                  POD=$(kubectl get pods -n gregtech -l app=gregtech -o jsonpath='{.items[0].metadata.name}')
+                  echo "Warning players on $POD"
+                  kubectl exec -n gregtech "$POD" -- sh -c 'export RCON_HOST=localhost RCON_PORT=25575 RCON_PASSWORD=$(grep "^rcon.password=" /data/server.properties | cut -d= -f2-); rcon-cli say "Nightly restart in 5 minutes. The server will be back shortly - progress is saved."' || echo "WARN: rcon say failed, continuing"
+                  sleep 300
+                  kubectl exec -n gregtech "$POD" -- sh -c 'export RCON_HOST=localhost RCON_PORT=25575 RCON_PASSWORD=$(grep "^rcon.password=" /data/server.properties | cut -d= -f2-); rcon-cli save-all' || echo "WARN: rcon save-all failed, continuing"
+                  kubectl rollout restart deployment/gregtech -n gregtech
+                  kubectl rollout status deployment/gregtech -n gregtech --timeout=600s

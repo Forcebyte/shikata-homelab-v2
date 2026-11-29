@@ -50,9 +50,11 @@ spec:
             - name: GTNH_PACK_VERSION
               value: "2.9.2"
             - name: INIT_MEMORY
-              value: "2G"
+              value: "6G"
             - name: MAX_MEMORY
-              value: "4G"
+              value: "6G"
+            - name: MODS
+              value: "https://github.com/GTNewHorizons/spark/releases/download/v0.0.16/spark-forge1710-1.10-SNAPSHOT.jar"
             - name: JVM_OPTS
               value: "-XX:+UseG1GC -XX:+UseCompactObjectHeaders"
             - name: VIEW_DISTANCE
