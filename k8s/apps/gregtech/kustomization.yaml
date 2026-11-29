@@ -5,3 +5,5 @@ resources:
   - deploy.yaml
   - ca-allowlist.yaml
   - network-policy.yaml
+  - restart-cronjob.yaml
+  - restart-rbac.yaml
