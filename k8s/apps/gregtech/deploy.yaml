@@ -54,7 +54,7 @@ spec:
             - name: MAX_MEMORY
               value: "4G"
             - name: JVM_OPTS
-              value: "-XX:+UseZGC -XX:+ZGenerational -XX:+UseCompactObjectHeaders"
+              value: "-XX:+UseZGC -XX:+ZGenerational -XX:+UseCompactObjectHeaders -Dfml.queryResult=confirm"
             - name: VIEW_DISTANCE
               value: "6"
           #resources:
