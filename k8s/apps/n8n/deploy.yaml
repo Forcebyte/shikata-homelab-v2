@@ -29,7 +29,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: n8n
-          image: n8nio/n8n:latest@sha256:fabce3e9678a07d2dde83bd8f5124017f3ec457d0a3fc6b63bb4cec465d63861 # {"$imagepolicy": "flux-system:n8n"}
+          image: n8nio/n8n:latest@sha256:9a83f64039070a846723cdf7d95b85db9ad1e6fadb38cad1ca12eceb04e04f33 # {"$imagepolicy": "flux-system:n8n"}
           imagePullPolicy: Always
           ports:
             - containerPort: 5678

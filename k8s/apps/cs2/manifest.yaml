@@ -31,7 +31,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: cs2-modded-server
-          image: ghcr.io/kus/cs2-modded-server:latest@sha256:de34bf591780b74ae2f26b256fcc75e2350aca2ddb4a616f336bc3bf46c1f748 # {"$imagepolicy": "flux-system:cs2"}
+          image: ghcr.io/kus/cs2-modded-server:latest@sha256:742df705250dea857561d5fb84e6797b0a4d47f3a741ddbbd4d86e32d4c007f5 # {"$imagepolicy": "flux-system:cs2"}
           ports:
             - containerPort: 27015
               protocol: TCP

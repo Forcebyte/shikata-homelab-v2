@@ -16,7 +16,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: app
-          image: machines/filestash:latest@sha256:8f3d66549d1fd0e0142981a1796acbd4003386e39b46f8b45ce3baefc314c6d1 # {"$imagepolicy": "flux-system:filestash"}
+          image: machines/filestash:latest@sha256:b49b363f1e72d9ccefa773a73220f2a1138846aaf4a534304c8a59e18157021d # {"$imagepolicy": "flux-system:filestash"}
           env:
             - name: APPLICATION_URL
               value: ""
