@@ -20,7 +20,7 @@ config PVC is lost, recreate using these specifications via the Backrest UI.
 ### pvc-nightly (Primary - Full backup)
 - Repository: b2-repo
 - Paths: /pvdata
-- Schedule: 0 3 * * * (3 AM local)
+- Schedule: 30 5 * * * (5:30 AM local)
 - Retention: 7 daily, 4 weekly, 3 monthly
 - Purpose: Full PVC backup to B2
 
