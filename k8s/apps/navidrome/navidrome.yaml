@@ -105,10 +105,26 @@ spec:
     - web
     - websecure
   routes:
-    - match: Host(`navidrome.forcebyte.org`)
+    # Subsonic API and share links stay ungated: client apps (including
+    # the friend's account) authenticate with Navidrome credentials and
+    # share tokens, and cannot do the GitHub login redirect.
+    - match: Host(`navidrome.forcebyte.org`) && (PathPrefix(`/rest/`) || Path(`/rest`) || PathPrefix(`/share/`))
       kind: Rule
+      priority: 100
       middlewares:
         - name: umami
+          namespace: kube-system
+      services:
+        - name: navidrome
+          port: 80
+    # Web UI behind the GitHub login gate.
+    - match: Host(`navidrome.forcebyte.org`)
+      kind: Rule
+      priority: 10
+      middlewares:
+        - name: umami
+          namespace: kube-system
+        - name: github-oauth
           namespace: kube-system
       services:
         - name: navidrome

@@ -215,9 +215,23 @@ spec:
     - web
     - websecure
   routes:
-    # This CANNOT use a middleware, as it will not work with kobo devices to access the content server
+    # Kobo sync and OPDS stay ungated: Kobo devices and OPDS clients
+    # authenticate with their own token/basic auth and cannot do the
+    # GitHub login redirect. (This route previously had no middleware
+    # at all for that reason.)
+    - match: Host(`calibre.forcebyte.org`) && (PathPrefix(`/kobo/`) || PathPrefix(`/opds`))
+      kind: Rule
+      priority: 100
+      services:
+        - name: calibre-web
+          port: 80
+    # Web UI behind the GitHub login gate.
     - match: Host(`calibre.forcebyte.org`)
       kind: Rule
+      priority: 10
+      middlewares:
+        - name: github-oauth
+          namespace: kube-system
       services:
         - name: calibre-web
           port: 80
