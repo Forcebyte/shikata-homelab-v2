@@ -347,6 +347,11 @@ spec:
   - web
   - websecure
   routes:
+  # Accepted exception (audit M9, confirmed Dec 6, 2026): /api and
+  # /.well-known/immich bypass the GitHub gate because the Immich mobile
+  # app authenticates with its own API key/session token and cannot do
+  # the GitHub login redirect. Immich enforces its own auth on these
+  # paths; the web UI route below stays gated.
   - kind: Rule
     match: Host(`immich.forcebyte.org`) && (PathPrefix(`/api`) || PathPrefix(`/.well-known/immich`))
     priority: 100
