@@ -85,6 +85,8 @@ spec:
       middlewares:
         - name: umami
           namespace: kube-system
+        - name: github-oauth
+          namespace: kube-system
       services:
         - name: darkroom
           port: 80
