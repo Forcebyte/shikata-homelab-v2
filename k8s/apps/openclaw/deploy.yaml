@@ -16,7 +16,7 @@ spec:
       automountServiceAccountToken: false
       initContainers:
         - name: init-config
-          image: ghcr.io/openclaw/openclaw:latest@sha256:72b2cef0106d8a6bbc0d7a75fdd61df66d759e3a0ea2dd600ca035b7dcbb44f8 # {"$imagepolicy": "flux-system:openclaw"}
+          image: ghcr.io/openclaw/openclaw:latest@sha256:616206e47b0fece695b883035b9720ac990a33e17d8df9f9aa9d0fbeaf82b45c # {"$imagepolicy": "flux-system:openclaw"}
           imagePullPolicy: IfNotPresent
           command:
             - sh
