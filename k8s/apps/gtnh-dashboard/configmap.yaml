@@ -2,16 +2,18 @@ apiVersion: v1
 data:
   app.py: |
     #!/usr/bin/env python3
-    """GTNH RCON dashboard.
+    """GTNH server dashboard.
 
     Polls the GTNH Minecraft server via the server-list ping protocol and RCON
-    (no in-game items, no server mods, no OpenComputers), plus the Kubernetes
-    Metrics API for the server pod's CPU/memory and the Kubernetes API for the
-    gregtech Deployment's VIEW_DISTANCE env var. Serves a self-contained HTML
-    dashboard on :8080 and a JSON status endpoint at /api/status.
+    (forge tps for every dimension), the Kubernetes Metrics API for the server
+    pod's CPU/memory, the Kubernetes API for the server pod log (activity feed)
+    and the gregtech Deployment, and the world save files (read-only mount) for
+    BetterQuesting progress, vanilla player stats, and player positions.
+    Serves a self-contained HTML dashboard on :8080 and JSON at /api/status.
 
     Pure Python standard library only. No pip dependencies.
     """
+    import gzip
     import json
     import os
     import re
@@ -32,9 +34,21 @@ data:
     POLL_INTERVAL = int(os.environ.get("POLL_INTERVAL", "30"))
     STATE_FILE = os.environ.get("STATE_FILE", "/data/state.json")
     HTTP_PORT = int(os.environ.get("HTTP_PORT", "8080"))
+    WORLD_DIR = os.environ.get("WORLD_DIR", "/world-data/World")
+    WORLD_REFRESH = int(os.environ.get("WORLD_REFRESH", "300"))
     # Keep 24h of 30s samples in memory; /api/status serves the newest 240.
     MAX_SAMPLES = 2880
     CHART_SAMPLES = 240
+    MAX_EVENTS = 60
+
+    DIM_NAMES = {
+        0: "Overworld", -1: "Nether", 1: "The End", 7: "Twilight Forest",
+        28: "Moon", 29: "Mars", 30: "Asteroids",
+    }
+
+
+    def dim_name(dim_id):
+        return DIM_NAMES.get(dim_id, "Dim %d" % dim_id)
 
 
     # ---------------------------------------------------------------------------
@@ -153,33 +167,38 @@ data:
     TPS_RE = re.compile(
         r"Mean tick time:\s*([0-9.]+)\s*ms\.\s*Mean TPS:\s*([0-9.]+)"
     )
+    DIM_RE = re.compile(r"^(-?\d+)\s*:")
 
 
     def parse_tps(text):
-        """Parse `forge tps` output. Returns (overall, dim0) dicts or None."""
+        """Parse `forge tps` output.
+
+        Returns (overall, dims) where dims maps dimension id -> {tps, tick_ms}.
+        RCON concatenates dimension entries without newlines; split on "Dim ".
+        """
         overall = None
-        dim0 = None
-        # RCON concatenates dimension entries without newlines; split on "Dim ".
+        dims = {}
         for chunk in text.split("Dim "):
             chunk = chunk.strip()
             if not chunk:
                 continue
+            m = TPS_RE.search(chunk)
+            if not m:
+                continue
+            entry = {"tick_ms": float(m.group(1)), "tps": float(m.group(2))}
             if chunk.startswith("Overall"):
-                m = TPS_RE.search(chunk)
-                if m:
-                    overall = {"tick_ms": float(m.group(1)), "tps": float(m.group(2))}
-            elif chunk.startswith("0 :"):
-                m = TPS_RE.search(chunk)
-                if m:
-                    dim0 = {"tick_ms": float(m.group(1)), "tps": float(m.group(2))}
-        # Fallback: if the split missed it, look for the Overall entry directly.
+                overall = entry
+                continue
+            dm = DIM_RE.match(chunk)
+            if dm:
+                dims[int(dm.group(1))] = entry
         if overall is None:
             idx = text.find("Overall")
             if idx >= 0:
                 m = TPS_RE.search(text[idx:])
                 if m:
                     overall = {"tick_ms": float(m.group(1)), "tps": float(m.group(2))}
-        return overall, dim0
+        return overall, dims
 
 
     # ---------------------------------------------------------------------------
@@ -190,21 +209,31 @@ data:
     K8S_API = "https://kubernetes.default.svc"
 
 
-    def k8s_get(path, timeout=5):
-        """GET a Kubernetes API path; return the parsed JSON dict or None."""
-        try:
-            with open(SA_TOKEN, "r") as f:
-                token = f.read().strip()
-        except OSError:
-            return None
+    def _k8s_request(path, timeout=5):
+        with open(SA_TOKEN, "r") as f:
+            token = f.read().strip()
         ctx = ssl.create_default_context(cafile=SA_CA)
         req = urllib.request.Request(
             K8S_API + path,
-            headers={"Authorization": "Bearer " + token, "Accept": "application/json"},
+            headers={"Authorization": "Bearer " + token},
         )
+        return urllib.request.urlopen(req, timeout=timeout, context=ctx)
+
+
+    def k8s_get(path, timeout=5):
+        """GET a Kubernetes API path; return the parsed JSON dict or None."""
         try:
-            with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
+            with _k8s_request(path, timeout) as resp:
                 return json.loads(resp.read().decode("utf-8"))
+        except Exception:
+            return None
+
+
+    def k8s_get_text(path, timeout=10):
+        """GET a Kubernetes API path; return the response text or None."""
+        try:
+            with _k8s_request(path, timeout) as resp:
+                return resp.read().decode("utf-8", errors="replace")
         except Exception:
             return None
 
@@ -245,6 +274,298 @@ data:
 
 
     # ---------------------------------------------------------------------------
+    # Activity feed: parse the server log tail
+    # ---------------------------------------------------------------------------
+    LOG_LINE_RE = re.compile(r"^\[(\d{2}):(\d{2}):(\d{2})\] \[Server thread/INFO\]: (.*)$")
+    EVENT_PATTERNS = [
+        ("join", re.compile(r"^(\w+) joined the game$")),
+        ("leave", re.compile(r"^(\w+) left the game$")),
+        ("chat", re.compile(r"^<(\w+)> (.*)$")),
+        ("achievement", re.compile(r"^(\w+) has just earned the achievement \[(.*)\]$")),
+        ("death", re.compile(
+            r"^(\w+) (was slain|was shot|was killed|was blown up|was squashed|"
+            r"was pricked|was impaled|was fireballed|was burnt|was struck|"
+            r"fell|drowned|burned|went up in flames|tried to swim in lava|"
+            r"hit the ground|suffocated|starved|withered|died|blew up|"
+            r"was killed by magic|walked into|was electrocuted|froze|"
+            r"was frozen|was vaporized|disintegrated|was obliterated)(.*)$")),
+    ]
+
+
+    def parse_log_events(text, now=None):
+        """Extract activity events from server log text (newest last)."""
+        if now is None:
+            now = time.time()
+        events = []
+        today = datetime.fromtimestamp(now, tz=timezone.utc).replace(
+            hour=0, minute=0, second=0, microsecond=0)
+        for line in text.splitlines():
+            m = LOG_LINE_RE.match(line)
+            if not m:
+                continue
+            hh, mm, ss, msg = int(m.group(1)), int(m.group(2)), int(m.group(3)), m.group(4)
+            for kind, pat in EVENT_PATTERNS:
+                em = pat.match(msg)
+                if em:
+                    ts = today.timestamp() + hh * 3600 + mm * 60 + ss
+                    if ts > now + 300:  # log line from before midnight UTC
+                        ts -= 86400
+                    events.append({"t": int(ts), "kind": kind,
+                                   "player": em.group(1), "text": msg})
+                    break
+        return events
+
+
+    # ---------------------------------------------------------------------------
+    # World save data: quest progress, player stats, positions
+    # ---------------------------------------------------------------------------
+    FORMAT_CODE_RE = re.compile(r"§.")
+
+
+    def strip_format(text):
+        return FORMAT_CODE_RE.sub("", text or "").strip()
+
+
+    def quest_uuid(low, high):
+        """BetterQuesting stores quest UUIDs as two signed 64-bit halves."""
+        return "%016x%016x" % (high & 0xFFFFFFFFFFFFFFFF, low & 0xFFFFFFFFFFFFFFFF)
+
+
+    class NBTError(Exception):
+        pass
+
+
+    def parse_nbt(data):
+        """Minimal NBT reader: returns the root compound as a dict."""
+        pos = [0]
+
+        def take(n):
+            chunk = data[pos[0]:pos[0] + n]
+            if len(chunk) < n:
+                raise NBTError("unexpected EOF")
+            pos[0] += n
+            return chunk
+
+        def read_string():
+            (length,) = struct.unpack(">H", take(2))
+            return take(length).decode("utf-8", errors="replace")
+
+        def read_payload(tag):
+            if tag == 1:
+                return struct.unpack(">b", take(1))[0]
+            if tag == 2:
+                return struct.unpack(">h", take(2))[0]
+            if tag == 3:
+                return struct.unpack(">i", take(4))[0]
+            if tag == 4:
+                return struct.unpack(">q", take(8))[0]
+            if tag == 5:
+                return struct.unpack(">f", take(4))[0]
+            if tag == 6:
+                return struct.unpack(">d", take(8))[0]
+            if tag == 7:
+                (length,) = struct.unpack(">i", take(4))
+                return take(length)
+            if tag == 8:
+                return read_string()
+            if tag == 9:
+                item_tag = take(1)[0]
+                (length,) = struct.unpack(">i", take(4))
+                return [read_payload(item_tag) for _ in range(length)]
+            if tag == 10:
+                out = {}
+                while True:
+                    child_tag = take(1)[0]
+                    if child_tag == 0:
+                        return out
+                    name = read_string()
+                    out[name] = read_payload(child_tag)
+            if tag == 11:
+                (length,) = struct.unpack(">i", take(4))
+                return [struct.unpack(">i", take(4))[0] for _ in range(length)]
+            if tag == 12:
+                (length,) = struct.unpack(">i", take(4))
+                return [struct.unpack(">q", take(8))[0] for _ in range(length)]
+            raise NBTError("unknown tag %d" % tag)
+
+        root_tag = take(1)[0]
+        if root_tag != 10:
+            raise NBTError("root is not a compound")
+        read_string()
+        return read_payload(10)
+
+
+    class WorldData:
+        """Quest progress, player stats and positions from the world save."""
+
+        def __init__(self, world_dir):
+            self.world_dir = world_dir
+            self.lock = threading.Lock()
+            self.data = {"available": False, "quests_total": None,
+                         "leaderboard": [], "recent": [], "players": []}
+            self._quest_db_mtime = None
+            self._quest_names = {}
+            self._quest_lines = []  # [{name, quests: set(uuid)}]
+            self._last_refresh = 0
+
+        def refresh_if_due(self):
+            if time.time() - self._last_refresh < WORLD_REFRESH:
+                return
+            self._last_refresh = time.time()
+            try:
+                data = self._collect()
+            except Exception:
+                data = {"available": False, "quests_total": None,
+                        "leaderboard": [], "recent": [], "players": []}
+            with self.lock:
+                self.data = data
+
+        def status(self):
+            with self.lock:
+                return self.data
+
+        def _load_quest_db(self):
+            path = os.path.join(self.world_dir, "betterquesting", "QuestDatabase.json")
+            mtime = os.path.getmtime(path)
+            if mtime == self._quest_db_mtime and self._quest_names:
+                return
+            with open(path, "r", encoding="utf-8") as f:
+                db = json.load(f)
+            names = {}
+            for entry in (db.get("questDatabase:9") or {}).values():
+                uuid = quest_uuid(entry.get("questIDLow:4", 0),
+                                  entry.get("questIDHigh:4", 0))
+                props = (entry.get("properties:10") or {}).get("betterquesting:10") or {}
+                names[uuid] = strip_format(props.get("name:8")) or "Unnamed quest"
+            lines = []
+            for entry in (db.get("questLines:9") or {}).values():
+                props = (entry.get("properties:10") or {}).get("betterquesting:10") or {}
+                quests = set()
+                for q in (entry.get("quests:9") or {}).values():
+                    quests.add(quest_uuid(q.get("questIDLow:4", 0),
+                                          q.get("questIDHigh:4", 0)))
+                lines.append({"name": strip_format(props.get("name:8")) or "Chapter",
+                              "order": entry.get("order:3", 0),
+                              "quests": quests})
+            lines.sort(key=lambda l: l["order"])
+            self._quest_names = names
+            self._quest_lines = lines
+            self._quest_db_mtime = mtime
+
+        def _player_names(self):
+            names = {}
+            try:
+                path = os.path.join(self.world_dir, "betterquesting", "NameCache.json")
+                with open(path, "r", encoding="utf-8") as f:
+                    cache = json.load(f)
+                for entry in (cache.get("nameCache:9") or {}).values():
+                    if entry.get("uuid:8") and entry.get("name:8"):
+                        names[entry["uuid:8"]] = entry["name:8"]
+            except Exception:
+                pass
+            return names
+
+        def _collect(self):
+            self._load_quest_db()
+            names = self._player_names()
+            total = len(self._quest_names)
+            leaderboard = []
+            recent = []
+            players = {}
+            progress_dir = os.path.join(self.world_dir, "betterquesting", "QuestProgress")
+            for fname in sorted(os.listdir(progress_dir)):
+                if not fname.endswith(".json"):
+                    continue
+                uuid = fname[:-5]
+                try:
+                    with open(os.path.join(progress_dir, fname), "r",
+                              encoding="utf-8") as f:
+                        progress = json.load(f)
+                except Exception:
+                    continue
+                completed = {}  # quest uuid -> timestamp ms
+                for entry in (progress.get("questProgress:9") or {}).values():
+                    comp = entry.get("completed:9") or {}
+                    if not comp:
+                        continue
+                    quuid = quest_uuid(entry.get("questIDLow:4", 0),
+                                       entry.get("questIDHigh:4", 0))
+                    ts = 0
+                    for record in comp.values():
+                        ts = max(ts, record.get("timestamp:4", 0))
+                    completed[quuid] = ts
+                name = names.get(uuid, uuid[:8])
+                # Chapter with the most recent completion = where they are now.
+                chapter = None
+                if completed:
+                    latest_uuid = max(completed, key=lambda u: completed[u])
+                    for line in self._quest_lines:
+                        if latest_uuid in line["quests"]:
+                            chapter = line["name"]
+                            break
+                    for quuid, ts in completed.items():
+                        if ts:
+                            recent.append({
+                                "player": name,
+                                "quest": self._quest_names.get(quuid, "Unknown quest"),
+                                "t": int(ts / 1000),
+                            })
+                leaderboard.append({
+                    "name": name, "uuid": uuid,
+                    "completed": len(completed),
+                    "pct": round(100.0 * len(completed) / total, 1) if total else None,
+                    "chapter": chapter,
+                })
+                players[uuid] = {"name": name, "uuid": uuid}
+            leaderboard.sort(key=lambda p: -p["completed"])
+            recent.sort(key=lambda r: -r["t"])
+            recent = recent[:12]
+            # Vanilla stats + playerdata positions.
+            for uuid, player in players.items():
+                player.update(self._player_stats(uuid))
+                player.update(self._player_position(uuid))
+            return {"available": True, "quests_total": total,
+                    "leaderboard": leaderboard, "recent": recent,
+                    "players": sorted(players.values(), key=lambda p: p["name"].lower())}
+
+        def _player_stats(self, uuid):
+            out = {"playtime_h": None, "deaths": None, "mob_kills": None,
+                   "player_kills": None, "sessions": None}
+            try:
+                path = os.path.join(self.world_dir, "stats", uuid + ".json")
+                with open(path, "r", encoding="utf-8") as f:
+                    stats = json.load(f)
+                ticks = stats.get("stat.playOneMinute")
+                if ticks is not None:
+                    out["playtime_h"] = round(ticks / 72000.0, 1)
+                out["deaths"] = stats.get("stat.deaths")
+                out["mob_kills"] = stats.get("stat.mobKills")
+                out["player_kills"] = stats.get("stat.playerKills")
+                out["sessions"] = stats.get("stat.leaveGame")
+            except Exception:
+                pass
+            return out
+
+        def _player_position(self, uuid):
+            out = {"pos": None, "dimension": None, "health": None, "xp_level": None}
+            try:
+                path = os.path.join(self.world_dir, "playerdata", uuid + ".dat")
+                with open(path, "rb") as f:
+                    root = parse_nbt(gzip.decompress(f.read()))
+                pos = root.get("Pos")
+                if isinstance(pos, list) and len(pos) == 3:
+                    out["pos"] = [round(float(v), 1) for v in pos]
+                out["dimension"] = root.get("Dimension")
+                health = root.get("Health")
+                if health is not None:
+                    out["health"] = round(float(health), 1)
+                out["xp_level"] = root.get("XpLevel")
+            except Exception:
+                pass
+            return out
+
+
+    # ---------------------------------------------------------------------------
     # Collector state
     # ---------------------------------------------------------------------------
     class Dashboard:
@@ -256,6 +577,8 @@ data:
             self.first_seen = None
             self.up_samples = 0
             self.total_samples = 0
+            self.events = []  # activity feed, oldest first
+            self._event_keys = set()
             self.latest = {
                 "online": False,
                 "version": None,
@@ -267,6 +590,7 @@ data:
                 "tick_ms_overall": None,
                 "tps_dim0": None,
                 "tick_ms_dim0": None,
+                "dims": [],
                 "pod_cpu_m": None,
                 "pod_mem_mib": None,
                 "view_distance": None,
@@ -309,7 +633,7 @@ data:
         def poll_once(self):
             now = int(time.time())
             sample = {"t": now, "online": False, "players": 0,
-                      "tps": None, "dim0_tick": None,
+                      "tps": None, "tick_ms": None, "dim0_tick": None,
                       "cpu_m": None, "mem_mib": None}
             error = None
             latest = dict(self.latest)
@@ -330,15 +654,25 @@ data:
                 if RCON_PASSWORD:
                     try:
                         tps_text = rcon_command(RCON_HOST, RCON_PORT, RCON_PASSWORD, "forge tps")
-                        overall, dim0 = parse_tps(tps_text)
+                        overall, dims = parse_tps(tps_text)
                         if overall:
                             latest["tps_overall"] = overall["tps"]
                             latest["tick_ms_overall"] = overall["tick_ms"]
                             sample["tps"] = overall["tps"]
+                            sample["tick_ms"] = overall["tick_ms"]
+                        dim0 = dims.get(0)
                         if dim0:
                             latest["tps_dim0"] = dim0["tps"]
                             latest["tick_ms_dim0"] = dim0["tick_ms"]
                             sample["dim0_tick"] = dim0["tick_ms"]
+                        ranked = sorted(dims.items(),
+                                        key=lambda kv: -kv[1]["tick_ms"])
+                        latest["dims"] = [
+                            {"id": dim_id, "name": dim_name(dim_id),
+                             "tps": entry["tps"], "tick_ms": entry["tick_ms"]}
+                            for dim_id, entry in ranked
+                            if entry["tick_ms"] > 0.05 or dim_id in DIM_NAMES
+                        ][:16]
                     except Exception as e:
                         error = "rcon: %s" % e
             except Exception as e:
@@ -369,6 +703,11 @@ data:
                         latest["view_distance"] = env.get("value")
             except Exception:
                 pass
+            # Activity feed from the server pod log (best effort).
+            try:
+                self._poll_activity(now)
+            except Exception:
+                pass
             latest["last_error"] = error
             with self.lock:
                 if self.first_seen is None:
@@ -387,11 +726,45 @@ data:
                     self.history = self.history[-MAX_SAMPLES:]
                 self._save_snapshot()
 
+        def _poll_activity(self, now):
+            pods = k8s_get("/api/v1/namespaces/gregtech/pods?labelSelector=app%3Dgregtech")
+            items = (pods or {}).get("items", [])
+            running = [p for p in items
+                       if p.get("status", {}).get("phase") == "Running"]
+            if not running:
+                return
+            pod_name = running[0]["metadata"]["name"]
+            text = k8s_get_text(
+                "/api/v1/namespaces/gregtech/pods/%s/log?tailLines=600" % pod_name)
+            if not text:
+                return
+            fresh = parse_log_events(text, now=now)
+            with self.lock:
+                for event in fresh:
+                    key = (event["t"], event["text"])
+                    if key not in self._event_keys:
+                        self._event_keys.add(key)
+                        self.events.append(event)
+                self.events.sort(key=lambda e: e["t"])
+                self.events = self.events[-MAX_EVENTS:]
+                self._event_keys = {(e["t"], e["text"]) for e in self.events}
+
         def status(self):
             with self.lock:
                 uptime_pct = None
                 if self.total_samples:
                     uptime_pct = round(100.0 * self.up_samples / self.total_samples, 1)
+                ticks = sorted(s["tick_ms"] for s in self.history
+                               if s.get("tick_ms") is not None)
+                tick_stats = None
+                if ticks:
+                    tick_stats = {
+                        "avg": round(sum(ticks) / len(ticks), 2),
+                        "p95": round(ticks[min(len(ticks) - 1,
+                                               int(len(ticks) * 0.95))], 2),
+                        "max": round(ticks[-1], 2),
+                        "samples": len(ticks),
+                    }
                 return {
                     "online": self.latest["online"],
                     "version": self.latest["version"],
@@ -403,6 +776,8 @@ data:
                     "tick_ms_overall": self.latest["tick_ms_overall"],
                     "tps_dim0": self.latest["tps_dim0"],
                     "tick_ms_dim0": self.latest["tick_ms_dim0"],
+                    "dims": self.latest.get("dims", []),
+                    "tick_stats": tick_stats,
                     "pod_cpu_m": self.latest["pod_cpu_m"],
                     "pod_mem_mib": self.latest["pod_mem_mib"],
                     "view_distance": self.latest["view_distance"],
@@ -411,17 +786,23 @@ data:
                     "last_poll": self.latest["last_poll"],
                     "last_error": self.latest["last_error"],
                     "uptime_pct": uptime_pct,
+                    "activity": list(reversed(self.events)),
                     "history": list(self.history[-CHART_SAMPLES:]),
                 }
 
 
     DASH = Dashboard()
+    WORLD = WorldData(WORLD_DIR)
 
 
     def collector_loop():
         while True:
             try:
                 DASH.poll_once()
+            except Exception:
+                pass
+            try:
+                WORLD.refresh_if_due()
             except Exception:
                 pass
             time.sleep(POLL_INTERVAL)
@@ -439,32 +820,73 @@ data:
     <style>
     body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#111827;color:#e5e7eb;margin:0;padding:24px}
     h1{font-size:22px;margin:0 0 4px}
+    h2.section{font-size:16px;margin:28px 0 10px}
     .sub{color:#9ca3af;font-size:13px;margin-bottom:20px}
     .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;max-width:1000px}
     .card{background:#1f2937;border-radius:10px;padding:16px}
     .card h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#9ca3af;margin:0 0 8px}
     .big{font-size:28px;font-weight:700}
     .small{font-size:13px;color:#9ca3af}
-    .ok{color:#34d399}.bad{color:#f87171}
-    canvas{width:100%;max-width:1000px;background:#1f2937;border-radius:10px;margin-top:12px}
-    table{width:100%;border-collapse:collapse;margin-top:12px;max-width:1000px}
-    td{padding:6px 8px;border-bottom:1px solid #374151;font-size:14px}
-    td:first-child{color:#9ca3af;width:180px}
+    .ok{color:#34d399}.bad{color:#f87171}.warn{color:#fbbf24}
+    canvas.chart{width:100%;max-width:1000px;background:#1f2937;border-radius:10px;margin-top:12px}
+    table{width:100%;border-collapse:collapse;max-width:1000px;background:#1f2937;border-radius:10px;overflow:hidden}
+    th,td{padding:7px 10px;border-bottom:1px solid #374151;font-size:14px;text-align:left}
+    th{color:#9ca3af;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+    td.num,th.num{text-align:right}
+    .bar{background:#374151;border-radius:6px;height:10px;min-width:120px}
+    .bar>div{background:#34d399;border-radius:6px;height:10px}
+    .feed{max-width:1000px;background:#1f2937;border-radius:10px;padding:8px 16px}
+    .feed div{padding:5px 0;border-bottom:1px solid #374151;font-size:14px}
+    .feed div:last-child{border-bottom:none}
+    .feed .when{color:#9ca3af;font-size:12px;margin-right:8px}
+    .tag{font-size:11px;border-radius:4px;padding:1px 6px;margin-right:8px;background:#374151;color:#d1d5db}
+    .tag.join{background:#065f46}.tag.leave{background:#7f1d1d}.tag.chat{background:#1e3a8a}
+    .tag.death{background:#581c87}.tag.achievement{background:#713f12}
+    .dimbtns{margin-bottom:8px}
+    .dimbtns button{background:#1f2937;color:#e5e7eb;border:1px solid #374151;border-radius:6px;padding:5px 12px;margin-right:6px;cursor:pointer;font-size:13px}
+    .dimbtns button.active{background:#065f46;border-color:#065f46}
+    #map{width:100%;max-width:1000px;background:#0b1220;border-radius:10px}
+    .meta{max-width:1000px}
+    .meta td:first-child{color:#9ca3af;width:180px}
     </style>
     </head>
     <body>
     <h1>GTNH Server Dashboard</h1>
     <div class="sub" id="subtitle">Loading&hellip;</div>
     <div class="grid">
-      <div class="card"><h2>Status</h2><div class="big" id="status">&mdash;</div><div class="small" id="session"></div></div>
+      <div class="card"><h2>Status</h2><div class="big" id="status">&mdash;</div><div class="small" id="session"></div><div class="small" id="restart"></div></div>
       <div class="card"><h2>Players</h2><div class="big" id="players">&mdash;</div><div class="small" id="names"></div></div>
-      <div class="card"><h2>TPS (overall)</h2><div class="big" id="tps">&mdash;</div><div class="small" id="tick"></div></div>
+      <div class="card"><h2>TPS (overall)</h2><div class="big" id="tps">&mdash;</div><div class="small" id="tick"></div><div class="small" id="tickstats"></div></div>
       <div class="card"><h2>Overworld (Dim 0)</h2><div class="big" id="tps0">&mdash;</div><div class="small" id="tick0"></div></div>
       <div class="card"><h2>Pod memory</h2><div class="big" id="mem">&mdash;</div><div class="small" id="cpu"></div></div>
       <div class="card"><h2>Uptime</h2><div class="big" id="uptime">&mdash;</div><div class="small" id="uptime-sub"></div></div>
     </div>
-    <canvas id="chart" height="140"></canvas>
-    <table>
+    <canvas id="chart" class="chart" height="140"></canvas>
+
+    <h2 class="section">Dimensions by tick time</h2>
+    <table><thead><tr><th>Dimension</th><th class="num">Tick (ms)</th><th class="num">TPS</th></tr></thead>
+    <tbody id="dims"><tr><td colspan="3">Loading&hellip;</td></tr></tbody></table>
+
+    <h2 class="section">Quest progress</h2>
+    <div class="sub" id="quest-sub"></div>
+    <table><thead><tr><th>Player</th><th>Progress</th><th class="num">Quests</th><th>Current chapter</th></tr></thead>
+    <tbody id="quests"><tr><td colspan="4">Loading&hellip;</td></tr></tbody></table>
+    <div class="feed" id="recent-quests" style="margin-top:12px"></div>
+
+    <h2 class="section">Player stats</h2>
+    <table><thead><tr><th>Player</th><th class="num">Playtime</th><th class="num">Deaths</th><th class="num">Mob kills</th><th class="num">Sessions</th><th class="num">XP level</th><th>Location</th></tr></thead>
+    <tbody id="playerstats"><tr><td colspan="7">Loading&hellip;</td></tr></tbody></table>
+
+    <h2 class="section">Position map</h2>
+    <div class="dimbtns" id="dimbtns"></div>
+    <canvas id="map" height="420"></canvas>
+    <div class="small" id="map-note" style="margin-top:6px"></div>
+
+    <h2 class="section">Activity</h2>
+    <div class="feed" id="activity"><div>Loading&hellip;</div></div>
+
+    <h2 class="section">Server</h2>
+    <table class="meta">
       <tr><td>Version</td><td id="version">&mdash;</td></tr>
       <tr><td>MOTD</td><td id="motd">&mdash;</td></tr>
       <tr><td>View distance</td><td id="vd">&mdash;</td></tr>
@@ -472,20 +894,40 @@ data:
       <tr><td>Last error</td><td id="err">&mdash;</td></tr>
     </table>
     <script>
+    var DIM_NAMES={0:"Overworld","-1":"Nether",1:"The End",7:"Twilight Forest",28:"Moon",29:"Mars",30:"Asteroids"};
+    function dimName(id){ return DIM_NAMES[id] || ("Dim "+id); }
+    function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
     function fmtTime(ts){ if(!ts) return "—"; return new Date(ts*1000).toLocaleString(); }
     function ago(ts){ if(!ts) return ""; var s=Math.floor(Date.now()/1000-ts); if(s<60) return s+"s ago"; if(s<3600) return Math.floor(s/60)+"m ago"; if(s<86400) return Math.floor(s/3600)+"h ago"; return Math.floor(s/86400)+"d ago"; }
-    function draw(history){
+    function nextRestart(){
+      // Next 03:30 in America/Toronto, computed via Intl parts.
+      var now=new Date();
+      for(var add=0; add<3; add++){
+        var probe=new Date(now.getTime()+add*86400000);
+        var parts=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Toronto",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(probe);
+        var y,m,d; parts.forEach(function(p){ if(p.type==="year")y=p.value; if(p.type==="month")m=p.value; if(p.type==="day")d=p.value; });
+        // Toronto offset at that date: compare UTC vs Toronto wall clock.
+        var guess=Date.UTC(+y,+m-1,+d,3,30,0);
+        var tor=new Date(new Date(guess).toLocaleString("en-US",{timeZone:"America/Toronto"}));
+        var utc=new Date(new Date(guess).toLocaleString("en-US",{timeZone:"UTC"}));
+        var target=guess+(utc-tor);
+        if(target>now.getTime()) return target;
+      }
+      return null;
+    }
+    function drawChart(history){
       var c=document.getElementById("chart"), ctx=c.getContext("2d");
       var W=c.width=c.offsetWidth, H=c.height=140; ctx.clearRect(0,0,W,H);
       if(!history || history.length<2) return;
       ctx.strokeStyle="#374151"; ctx.beginPath(); ctx.moveTo(0,H-20); ctx.lineTo(W,H-20); ctx.stroke();
       function line(key,color,max){
         ctx.strokeStyle=color; ctx.lineWidth=2; ctx.beginPath();
+        var started=false;
         history.forEach(function(s,i){
           var x=i/(history.length-1)*W, v=s[key];
-          if(v==null) return;
+          if(v==null){ started=false; return; }
           var y=H-20-(v/max)*(H-40);
-          if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+          if(!started){ ctx.moveTo(x,y); started=true; } else ctx.lineTo(x,y);
         });
         ctx.stroke();
       }
@@ -494,18 +936,81 @@ data:
       ctx.fillStyle="#9ca3af"; ctx.font="11px sans-serif";
       ctx.fillText("TPS (green, /20) and players (blue, /20)",8,14);
     }
+    var mapDim=null, lastPlayers=[], onlineNames=[];
+    function drawMap(){
+      var c=document.getElementById("map"), ctx=c.getContext("2d");
+      var W=c.width=c.offsetWidth, H=c.height=420; ctx.clearRect(0,0,W,H);
+      var pts=lastPlayers.filter(function(p){ return p.pos && p.dimension===mapDim; });
+      document.getElementById("map-note").textContent = pts.length
+        ? "Last known positions in "+dimName(mapDim)+" (from playerdata; online players update on autosave). Grid = 500 blocks."
+        : "No saved player positions in "+dimName(mapDim)+".";
+      if(!pts.length) return;
+      var xs=pts.map(function(p){return p.pos[0];}).concat([0]);
+      var zs=pts.map(function(p){return p.pos[2];}).concat([0]);
+      var minX=Math.min.apply(null,xs), maxX=Math.max.apply(null,xs);
+      var minZ=Math.min.apply(null,zs), maxZ=Math.max.apply(null,zs);
+      var pad=300; minX-=pad; maxX+=pad; minZ-=pad; maxZ+=pad;
+      var scale=Math.min(W/(maxX-minX), H/(maxZ-minZ));
+      function X(x){ return (x-minX)*scale + (W-(maxX-minX)*scale)/2; }
+      function Y(z){ return (z-minZ)*scale + (H-(maxZ-minZ)*scale)/2; }
+      ctx.strokeStyle="#1f2937"; ctx.lineWidth=1; ctx.fillStyle="#4b5563"; ctx.font="10px sans-serif";
+      for(var gx=Math.ceil(minX/500)*500; gx<=maxX; gx+=500){
+        ctx.beginPath(); ctx.moveTo(X(gx),0); ctx.lineTo(X(gx),H); ctx.stroke();
+        ctx.fillText(gx, X(gx)+3, 12);
+      }
+      for(var gz=Math.ceil(minZ/500)*500; gz<=maxZ; gz+=500){
+        ctx.beginPath(); ctx.moveTo(0,Y(gz)); ctx.lineTo(W,Y(gz)); ctx.stroke();
+        ctx.fillText(gz, 4, Y(gz)-3);
+      }
+      // origin crosshair
+      ctx.strokeStyle="#374151";
+      ctx.beginPath(); ctx.moveTo(X(0)-8,Y(0)); ctx.lineTo(X(0)+8,Y(0));
+      ctx.moveTo(X(0),Y(0)-8); ctx.lineTo(X(0),Y(0)+8); ctx.stroke();
+      var colors=["#34d399","#60a5fa","#fbbf24","#f87171","#a78bfa","#f472b6"];
+      pts.forEach(function(p,i){
+        var x=X(p.pos[0]), y=Y(p.pos[2]);
+        var online=onlineNames.indexOf(p.name)>=0;
+        ctx.fillStyle=colors[i%colors.length];
+        ctx.globalAlpha=online?1:0.45;
+        ctx.beginPath(); ctx.arc(x,y,online?6:5,0,Math.PI*2); ctx.fill();
+        ctx.globalAlpha=1;
+        ctx.fillStyle="#e5e7eb"; ctx.font="12px sans-serif";
+        ctx.fillText(p.name+(online?"":" (offline)"), x+9, y+4);
+        ctx.fillStyle="#9ca3af"; ctx.font="11px sans-serif";
+        ctx.fillText(Math.round(p.pos[0])+", "+Math.round(p.pos[1])+", "+Math.round(p.pos[2]), x+9, y+18);
+      });
+    }
+    function renderMapButtons(){
+      var dims=[];
+      lastPlayers.forEach(function(p){ if(p.pos && dims.indexOf(p.dimension)<0) dims.push(p.dimension); });
+      dims.sort(function(a,b){return a-b;});
+      if(mapDim===null || dims.indexOf(mapDim)<0) mapDim=dims.indexOf(0)>=0?0:dims[0];
+      var html="";
+      dims.forEach(function(d){
+        html+='<button data-dim="'+d+'" class="'+(d===mapDim?"active":"")+'">'+esc(dimName(d))+"</button>";
+      });
+      var el=document.getElementById("dimbtns");
+      el.innerHTML=html;
+      Array.prototype.forEach.call(el.querySelectorAll("button"),function(b){
+        b.onclick=function(){ mapDim=+b.getAttribute("data-dim"); renderMapButtons(); drawMap(); };
+      });
+    }
     async function refresh(){
       try{
         var r=await fetch("/api/status"); var d=await r.json();
+        onlineNames=d.player_names||[];
         document.getElementById("subtitle").textContent = d.online ? "Server is up" : "Server is DOWN — showing last known values";
         var st=document.getElementById("status");
         st.textContent = d.online ? "Online" : "Offline";
         st.className = "big " + (d.online ? "ok" : "bad");
         document.getElementById("session").textContent = d.online && d.session_start ? "Up since " + fmtTime(d.session_start) : (d.last_up ? "Last seen up " + ago(d.last_up) : "");
+        var nr=nextRestart();
+        document.getElementById("restart").textContent = nr ? "Nightly restart " + new Date(nr).toLocaleString([], {hour:"numeric",minute:"2-digit"}) + " (" + ago(nr/1000).replace(" ago","") + " from now)" : "";
         document.getElementById("players").textContent = d.players_online + " / " + d.players_max;
-        document.getElementById("names").textContent = (d.player_names && d.player_names.length) ? d.player_names.join(", ") : "No players online";
+        document.getElementById("names").textContent = onlineNames.length ? onlineNames.join(", ") : "No players online";
         document.getElementById("tps").textContent = d.tps_overall==null ? "—" : d.tps_overall.toFixed(2);
         document.getElementById("tick").textContent = d.tick_ms_overall==null ? "" : "Mean tick " + d.tick_ms_overall.toFixed(2) + " ms";
+        document.getElementById("tickstats").textContent = d.tick_stats ? "24h tick avg " + d.tick_stats.avg + " ms · p95 " + d.tick_stats.p95 + " · max " + d.tick_stats.max : "";
         document.getElementById("tps0").textContent = d.tps_dim0==null ? "—" : d.tps_dim0.toFixed(2);
         document.getElementById("tick0").textContent = d.tick_ms_dim0==null ? "" : "Mean tick " + d.tick_ms_dim0.toFixed(2) + " ms";
         document.getElementById("mem").textContent = d.pod_mem_mib==null ? "—" : d.pod_mem_mib + " MiB";
@@ -517,12 +1022,57 @@ data:
         document.getElementById("vd").textContent = d.view_distance==null ? "—" : d.view_distance;
         document.getElementById("poll").textContent = d.last_poll ? fmtTime(d.last_poll) + " (" + ago(d.last_poll) + ")" : "—";
         document.getElementById("err").textContent = d.last_error || "none";
-        draw(d.history);
+        drawChart(d.history);
+        // Dimensions
+        var dimsHtml="";
+        (d.dims||[]).forEach(function(dim){
+          var cls=dim.tick_ms>40?"bad":(dim.tick_ms>25?"warn":"");
+          dimsHtml+="<tr><td>"+esc(dim.name)+" <span class='small'>("+dim.id+")</span></td><td class='num "+cls+"'>"+dim.tick_ms.toFixed(2)+"</td><td class='num'>"+dim.tps.toFixed(2)+"</td></tr>";
+        });
+        document.getElementById("dims").innerHTML=dimsHtml||"<tr><td colspan='3'>No dimension data yet</td></tr>";
+        // Quests
+        var w=d.world||{};
+        document.getElementById("quest-sub").textContent = w.available ? (w.quests_total.toLocaleString()+" quests in the book") : "World data unavailable";
+        var qHtml="";
+        (w.leaderboard||[]).forEach(function(p){
+          qHtml+="<tr><td>"+esc(p.name)+(onlineNames.indexOf(p.name)>=0?" <span class='ok'>●</span>":"")+"</td>"
+            +"<td><div class='bar'><div style='width:"+Math.min(100,p.pct||0)+"%'></div></div></td>"
+            +"<td class='num'>"+p.completed.toLocaleString()+" ("+(p.pct==null?"—":p.pct+"%")+")</td>"
+            +"<td>"+esc(p.chapter||"—")+"</td></tr>";
+        });
+        document.getElementById("quests").innerHTML=qHtml||"<tr><td colspan='4'>No quest data yet</td></tr>";
+        var rq="";
+        (w.recent||[]).forEach(function(r){
+          rq+="<div><span class='when'>"+ago(r.t)+"</span><strong>"+esc(r.player)+"</strong> completed <em>"+esc(r.quest)+"</em></div>";
+        });
+        document.getElementById("recent-quests").innerHTML=rq||"<div>No completions recorded yet</div>";
+        // Player stats
+        lastPlayers=w.players||[];
+        var psHtml="";
+        lastPlayers.forEach(function(p){
+          var loc=p.pos?esc(dimName(p.dimension))+" "+Math.round(p.pos[0])+", "+Math.round(p.pos[1])+", "+Math.round(p.pos[2]):"—";
+          psHtml+="<tr><td>"+esc(p.name)+(onlineNames.indexOf(p.name)>=0?" <span class='ok'>●</span>":"")+"</td>"
+            +"<td class='num'>"+(p.playtime_h==null?"—":p.playtime_h+" h")+"</td>"
+            +"<td class='num'>"+(p.deaths==null?"—":p.deaths)+"</td>"
+            +"<td class='num'>"+(p.mob_kills==null?"—":p.mob_kills.toLocaleString())+"</td>"
+            +"<td class='num'>"+(p.sessions==null?"—":p.sessions)+"</td>"
+            +"<td class='num'>"+(p.xp_level==null?"—":p.xp_level)+"</td>"
+            +"<td>"+loc+"</td></tr>";
+        });
+        document.getElementById("playerstats").innerHTML=psHtml||"<tr><td colspan='7'>No player data yet</td></tr>";
+        renderMapButtons(); drawMap();
+        // Activity
+        var aHtml="";
+        (d.activity||[]).forEach(function(e){
+          aHtml+="<div><span class='when'>"+ago(e.t)+"</span><span class='tag "+esc(e.kind)+"'>"+esc(e.kind)+"</span>"+esc(e.text)+"</div>";
+        });
+        document.getElementById("activity").innerHTML=aHtml||"<div>No recent activity</div>";
       }catch(e){
         document.getElementById("subtitle").textContent = "Could not reach the dashboard backend.";
       }
     }
     refresh(); setInterval(refresh, 15000);
+    window.addEventListener("resize", function(){ drawMap(); });
     </script>
     </body>
     </html>
@@ -545,7 +1095,9 @@ data:
             if self.path == "/" or self.path == "/index.html":
                 self._send(200, HTML_PAGE, "text/html; charset=utf-8")
             elif self.path == "/api/status":
-                self._send(200, json.dumps(DASH.status()), "application/json")
+                status = DASH.status()
+                status["world"] = WORLD.status()
+                self._send(200, json.dumps(status), "application/json")
             elif self.path == "/healthz":
                 self._send(200, "ok", "text/plain")
             else:
@@ -565,4 +1117,4 @@ data:
 kind: ConfigMap
 metadata:
   name: gtnh-dashboard-app
-  namespace: gtnh-dashboard
+  namespace: gregtech
