@@ -147,10 +147,25 @@ spec:
     - web
     - websecure
   routes:
-    - match: Host(`audiobookshelf.forcebyte.org`)
+    # API paths stay ungated: the mobile app authenticates with its own
+    # token and cannot do the GitHub login redirect.
+    - match: Host(`audiobookshelf.forcebyte.org`) && (PathPrefix(`/api/`) || Path(`/api`) || Path(`/login`) || PathPrefix(`/socket.io/`) || PathPrefix(`/hls/`) || PathPrefix(`/share/`))
       kind: Rule
+      priority: 100
       middlewares:
         - name: umami
+          namespace: kube-system
+      services:
+        - name: audiobookshelf
+          port: 80
+    # Web UI behind the GitHub login gate.
+    - match: Host(`audiobookshelf.forcebyte.org`)
+      kind: Rule
+      priority: 10
+      middlewares:
+        - name: umami
+          namespace: kube-system
+        - name: github-oauth
           namespace: kube-system
       services:
         - name: audiobookshelf
