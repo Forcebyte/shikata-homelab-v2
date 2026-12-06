@@ -2,7 +2,7 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: gtnh-dashboard
-  namespace: gtnh-dashboard
+  namespace: gregtech
 spec:
   podSelector:
     matchLabels:
