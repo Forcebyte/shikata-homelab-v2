@@ -728,6 +728,8 @@ data:
                     "up_samples": self.up_samples,
                     "total_samples": self.total_samples,
                     "latest": self.latest,
+                    "history": self.history,
+                    "events": self.events,
                 }
                 tmp = STATE_FILE + ".tmp"
                 with open(tmp, "w") as f:
@@ -830,7 +832,38 @@ data:
                 self.history.append(sample)
                 if len(self.history) > MAX_SAMPLES:
                     self.history = self.history[-MAX_SAMPLES:]
-                self._save_snapshot()
+                # Snapshot is a few MB with a week of history; save every 5 min.
+                if now - getattr(self, "_last_save", 0) >= 300:
+                    self._last_save = now
+                    self._save_snapshot()
+
+        def _hourly_buckets(self):
+            buckets = {}
+            for sample in self.history:
+                hour = sample["t"] - (sample["t"] % 3600)
+                bucket = buckets.setdefault(
+                    hour, {"t": hour, "players_max": 0, "players_sum": 0,
+                           "n": 0, "tps_sum": 0.0, "tps_n": 0, "up": 0})
+                bucket["n"] += 1
+                bucket["players_max"] = max(bucket["players_max"],
+                                            sample.get("players") or 0)
+                bucket["players_sum"] += sample.get("players") or 0
+                if sample.get("tps") is not None:
+                    bucket["tps_sum"] += sample["tps"]
+                    bucket["tps_n"] += 1
+                if sample.get("online"):
+                    bucket["up"] += 1
+            out = []
+            for hour in sorted(buckets):
+                b = buckets[hour]
+                out.append({
+                    "t": hour, "players_max": b["players_max"],
+                    "players_avg": round(b["players_sum"] / b["n"], 2),
+                    "tps_avg": round(b["tps_sum"] / b["tps_n"], 2)
+                               if b["tps_n"] else None,
+                    "up_pct": round(100.0 * b["up"] / b["n"], 1),
+                })
+            return out
 
         def _poll_activity(self, now):
             pods = k8s_get("/api/v1/namespaces/gregtech/pods?labelSelector=app%3Dgregtech")
@@ -894,6 +927,7 @@ data:
                     "uptime_pct": uptime_pct,
                     "activity": list(reversed(self.events)),
                     "history": list(self.history[-CHART_SAMPLES:]),
+                    "history_hourly": self._hourly_buckets(),
                 }
 
 
@@ -984,6 +1018,8 @@ data:
     <table><thead><tr><th>Player</th><th>Progress</th><th class="num">Quests</th><th>Current chapter</th></tr></thead>
     <tbody id="quests"><tr><td colspan="4">Loading&hellip;</td></tr></tbody></table>
     <div class="feed" id="recent-quests" style="margin-top:12px"></div>
+    <h2 class="section">Quest race</h2>
+    <canvas id="race" class="chart" height="180"></canvas>
     <h2 class="section">Next available quests</h2>
     <div class="sub">Prerequisites met, not yet completed (party progress)</div>
     <div class="feed" id="next-quests"><div>Loading&hellip;</div></div>
@@ -998,6 +1034,27 @@ data:
     <div class="dimbtns" id="dimbtns"></div>
     <canvas id="map" height="420"></canvas>
     <div class="small" id="map-note" style="margin-top:6px"></div>
+
+    <h2 class="section">Ore vein finder</h2>
+    <div class="sub" id="vein-sub">VisualProspecting data; distance from base</div>
+    <div style="margin-bottom:8px">
+      <input id="vein-q" type="search" placeholder="Search veins, e.g. cassiterite" style="background:#1f2937;color:#e5e7eb;border:1px solid #374151;border-radius:6px;padding:7px 10px;font-size:14px;width:280px">
+      <select id="vein-dim" style="background:#1f2937;color:#e5e7eb;border:1px solid #374151;border-radius:6px;padding:7px 10px;font-size:14px">
+        <option value="0">Overworld</option>
+        <option value="28">Moon</option>
+        <option value="-1">Nether</option>
+        <option value="7">Twilight Forest</option>
+        <option value="1">The End</option>
+        <option value="64">Dim 64</option>
+        <option value="">All dimensions</option>
+      </select>
+    </div>
+    <table><thead><tr><th>Vein</th><th>Dimension</th><th class="num">X</th><th class="num">Z</th><th class="num">Distance</th><th>Direction</th></tr></thead>
+    <tbody id="veins"><tr><td colspan="6">Loading&hellip;</td></tr></tbody></table>
+
+    <h2 class="section">Busy hours (last 7 days, Toronto time)</h2>
+    <canvas id="heatmap" class="chart" height="170"></canvas>
+    <div class="small">Average players online by hour; darker = quieter. History persists across dashboard restarts.</div>
 
     <h2 class="section">Activity</h2>
     <div class="feed" id="activity"><div>Loading&hellip;</div></div>
@@ -1137,6 +1194,88 @@ data:
         b.onclick=function(){ mapDim=+b.getAttribute("data-dim"); renderMapButtons(); drawMap(); };
       });
     }
+    function drawRace(race){
+      var c=document.getElementById("race"), ctx=c.getContext("2d");
+      var W=c.width=c.offsetWidth, H=c.height=180; ctx.clearRect(0,0,W,H);
+      if(!race || !race.length) return;
+      var t0=Infinity, t1=0, ymax=0;
+      race.forEach(function(s){ s.points.forEach(function(pt){
+        t0=Math.min(t0,pt[0]); t1=Math.max(t1,pt[0]); ymax=Math.max(ymax,pt[1]); }); });
+      if(t1<=t0 || !ymax) return;
+      var colors=["#34d399","#60a5fa","#fbbf24","#f87171","#a78bfa","#f472b6"];
+      ctx.strokeStyle="#374151"; ctx.beginPath(); ctx.moveTo(44,H-22); ctx.lineTo(W-8,H-22); ctx.stroke();
+      ctx.fillStyle="#9ca3af"; ctx.font="11px sans-serif";
+      ctx.fillText(ymax+" quests", 2, 14);
+      ctx.fillText(new Date(t0*1000).toLocaleDateString(), 44, H-6);
+      var endLabel=new Date(t1*1000).toLocaleDateString();
+      ctx.fillText(endLabel, W-8-ctx.measureText(endLabel).width, H-6);
+      race.forEach(function(s,i){
+        ctx.strokeStyle=colors[i%colors.length]; ctx.lineWidth=2; ctx.beginPath();
+        s.points.forEach(function(pt,j){
+          var x=44+(pt[0]-t0)/(t1-t0)*(W-52);
+          var y=H-22-(pt[1]/ymax)*(H-44);
+          if(j===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+        });
+        ctx.stroke();
+        ctx.fillStyle=colors[i%colors.length];
+        ctx.fillText(s.name, 50+i*130, 14);
+      });
+    }
+    function drawHeatmap(hourly){
+      var c=document.getElementById("heatmap"), ctx=c.getContext("2d");
+      var W=c.width=c.offsetWidth, H=c.height=170; ctx.clearRect(0,0,W,H);
+      if(!hourly || !hourly.length) return;
+      var grid={}, maxAvg=0.1;
+      var fmt=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Toronto",weekday:"short",hour:"numeric",hour12:false});
+      hourly.forEach(function(b){
+        var parts=fmt.formatToParts(new Date(b.t*1000));
+        var wd="", hr=0;
+        parts.forEach(function(p){ if(p.type==="weekday") wd=p.value; if(p.type==="hour") hr=+p.value%24; });
+        var key=wd+"-"+hr;
+        if(!grid[key]) grid[key]={sum:0,n:0};
+        grid[key].sum+=b.players_avg; grid[key].n+=1;
+        maxAvg=Math.max(maxAvg, grid[key].sum/grid[key].n);
+      });
+      var days=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+      var x0=38, y0=16, cw=(W-x0-8)/24, ch=(H-y0-18)/7;
+      ctx.font="11px sans-serif";
+      days.forEach(function(d,r){
+        ctx.fillStyle="#9ca3af"; ctx.fillText(d, 4, y0+r*ch+ch*0.68);
+        for(var h=0;h<24;h++){
+          var cell=grid[d+"-"+h];
+          var v=cell?cell.sum/cell.n:0;
+          var a=maxAvg?Math.min(1,v/maxAvg):0;
+          ctx.fillStyle="rgba(52,211,153,"+(0.06+0.94*a)+")";
+          ctx.fillRect(x0+h*cw+1, y0+r*ch+1, cw-2, ch-2);
+        }
+      });
+      ctx.fillStyle="#9ca3af";
+      [0,6,12,18].forEach(function(h){ ctx.fillText(h+":00", x0+h*cw, H-4); });
+    }
+    var veinTimer=null;
+    async function searchVeins(){
+      var q=document.getElementById("vein-q").value;
+      var dim=document.getElementById("vein-dim").value;
+      var base=dim==="28"?{x:0,z:0}:{x:140,z:140};
+      var url="/api/veins?q="+encodeURIComponent(q)+"&x="+base.x+"&z="+base.z+(dim!==""?"&dim="+dim:"");
+      try{
+        var r=await fetch(url); var d=await r.json();
+        document.getElementById("vein-sub").textContent=d.total.toLocaleString()+" veins scanned; showing nearest "+d.veins.length+" matches";
+        var dirs=["N","NE","E","SE","S","SW","W","NW"];
+        var html="";
+        d.veins.forEach(function(v){
+          var ang=Math.atan2(v.x-base.x, -(v.z-base.z));
+          var dir=dirs[Math.round(((ang*180/Math.PI)+360)%360/45)%8];
+          var name=v.type.replace(/^ore\\.mix\\./,"").replace(/([a-z])([A-Z])/g,"$1 $2");
+          html+="<tr><td>"+esc(name)+(v.depleted?" <span class='small'>(depleted)</span>":"")+"</td><td>"+esc(dimName(v.dim))+"</td><td class='num'>"+v.x+"</td><td class='num'>"+v.z+"</td><td class='num'>"+v.dist.toLocaleString()+"</td><td>"+dir+"</td></tr>";
+        });
+        document.getElementById("veins").innerHTML=html||"<tr><td colspan='6'>No matching veins</td></tr>";
+      }catch(e){}
+    }
+    document.getElementById("vein-q").addEventListener("input",function(){
+      clearTimeout(veinTimer); veinTimer=setTimeout(searchVeins,250);
+    });
+    document.getElementById("vein-dim").addEventListener("change",searchVeins);
     async function refresh(){
       try{
         var r=await fetch("/api/status"); var d=await r.json();
@@ -1218,6 +1357,8 @@ data:
         });
         document.getElementById("playerstats").innerHTML=psHtml||"<tr><td colspan='7'>No player data yet</td></tr>";
         renderMapButtons(); drawMap();
+        drawRace(w.race);
+        drawHeatmap(d.history_hourly);
         // Activity
         var aHtml="";
         (d.activity||[]).forEach(function(e){
@@ -1229,6 +1370,7 @@ data:
       }
     }
     refresh(); setInterval(refresh, 15000);
+    searchVeins();
     window.addEventListener("resize", function(){ drawMap(); });
     </script>
     </body>
@@ -1255,6 +1397,22 @@ data:
                 status = DASH.status()
                 status["world"] = WORLD.status()
                 self._send(200, json.dumps(status), "application/json")
+            elif self.path.startswith("/api/veins"):
+                from urllib.parse import urlparse, parse_qs
+                params = parse_qs(urlparse(self.path).query)
+                def _int(name, default):
+                    try:
+                        return int(params[name][0])
+                    except Exception:
+                        return default
+                dim = _int("dim", None)
+                base_x = _int("x", 140)
+                base_z = _int("z", 140)
+                query = params.get("q", [""])[0]
+                results = WORLD.search_veins(query, dim, base_x, base_z)
+                self._send(200, json.dumps({"veins": results,
+                                            "total": len(WORLD.veins)}),
+                           "application/json")
             elif self.path == "/healthz":
                 self._send(200, "ok", "text/plain")
             else:
