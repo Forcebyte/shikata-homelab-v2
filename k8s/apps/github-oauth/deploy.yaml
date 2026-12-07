@@ -97,9 +97,11 @@ spec:
       apiBaseUrl: "http://github-oauth-server"
       whitelist:
         logins:
-          - "Forcebyte" # Replace with your GitHub username
+          - "Forcebyte"
+          - "KieranWilson10"
         ids:
           - "44551053"
+          - "14334768"
 ---
 # Middleware for Umami analytics (script injection)
 apiVersion: traefik.io/v1alpha1
