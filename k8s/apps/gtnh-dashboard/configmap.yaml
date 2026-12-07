@@ -402,10 +402,14 @@ data:
             self.world_dir = world_dir
             self.lock = threading.Lock()
             self.data = {"available": False, "quests_total": None,
-                         "leaderboard": [], "recent": [], "players": []}
+                         "leaderboard": [], "recent": [], "players": [],
+                         "chapters": [], "next_quests": [], "game": None,
+                         "backups": None}
             self._quest_db_mtime = None
             self._quest_names = {}
-            self._quest_lines = []  # [{name, quests: set(uuid)}]
+            self._quest_lines = []  # [{name, order, quests: set(uuid)}]
+            self._quest_prereqs = {}  # uuid -> set(uuid)
+            self._quest_visibility = {}  # uuid -> visibility string
             self._last_refresh = 0
 
         def refresh_if_due(self):
@@ -416,7 +420,9 @@ data:
                 data = self._collect()
             except Exception:
                 data = {"available": False, "quests_total": None,
-                        "leaderboard": [], "recent": [], "players": []}
+                        "leaderboard": [], "recent": [], "players": [],
+                        "chapters": [], "next_quests": [], "game": None,
+                        "backups": None}
             with self.lock:
                 self.data = data
 
@@ -432,11 +438,19 @@ data:
             with open(path, "r", encoding="utf-8") as f:
                 db = json.load(f)
             names = {}
+            prereqs = {}
+            visibility = {}
             for entry in (db.get("questDatabase:9") or {}).values():
                 uuid = quest_uuid(entry.get("questIDLow:4", 0),
                                   entry.get("questIDHigh:4", 0))
                 props = (entry.get("properties:10") or {}).get("betterquesting:10") or {}
                 names[uuid] = strip_format(props.get("name:8")) or "Unnamed quest"
+                visibility[uuid] = props.get("visibility:8") or "NORMAL"
+                pre = set()
+                for req in (entry.get("preRequisites:9") or {}).values():
+                    pre.add(quest_uuid(req.get("questIDLow:4", 0),
+                                       req.get("questIDHigh:4", 0)))
+                prereqs[uuid] = pre
             lines = []
             for entry in (db.get("questLines:9") or {}).values():
                 props = (entry.get("properties:10") or {}).get("betterquesting:10") or {}
@@ -450,6 +464,8 @@ data:
             lines.sort(key=lambda l: l["order"])
             self._quest_names = names
             self._quest_lines = lines
+            self._quest_prereqs = prereqs
+            self._quest_visibility = visibility
             self._quest_db_mtime = mtime
 
         def _player_names(self):
@@ -515,18 +531,108 @@ data:
                     "completed": len(completed),
                     "pct": round(100.0 * len(completed) / total, 1) if total else None,
                     "chapter": chapter,
+                    "_done": set(completed),
                 })
                 players[uuid] = {"name": name, "uuid": uuid}
             leaderboard.sort(key=lambda p: -p["completed"])
             recent.sort(key=lambda r: -r["t"])
             recent = recent[:12]
+            # Party progress is shared; union of completions is the party state.
+            party_done = set()
+            for entry in leaderboard:
+                party_done |= entry.pop("_done")
+            chapters = []
+            quest_line = {}
+            for line in self._quest_lines:
+                for quuid in line["quests"]:
+                    quest_line.setdefault(quuid, line["name"])
+                done = len(line["quests"] & party_done)
+                chapters.append({
+                    "name": line["name"], "done": done,
+                    "total": len(line["quests"]),
+                    "pct": round(100.0 * done / len(line["quests"]), 1)
+                           if line["quests"] else None,
+                })
+            # Next available: uncompleted, prerequisites met, not secret/hidden.
+            next_by_chapter = {}
+            for quuid, name in self._quest_names.items():
+                if quuid in party_done:
+                    continue
+                if self._quest_visibility.get(quuid) in ("SECRET", "HIDDEN"):
+                    continue
+                if not self._quest_prereqs.get(quuid, set()) <= party_done:
+                    continue
+                chapter = quest_line.get(quuid, "Uncategorized")
+                next_by_chapter.setdefault(chapter, []).append(name)
+            line_order = {line["name"]: line["order"] for line in self._quest_lines}
+            next_quests = [
+                {"chapter": chapter, "count": len(names),
+                 "quests": sorted(names)[:8]}
+                for chapter, names in sorted(
+                    next_by_chapter.items(),
+                    key=lambda kv: line_order.get(kv[0], 9999))
+            ]
             # Vanilla stats + playerdata positions.
             for uuid, player in players.items():
                 player.update(self._player_stats(uuid))
                 player.update(self._player_position(uuid))
             return {"available": True, "quests_total": total,
                     "leaderboard": leaderboard, "recent": recent,
+                    "chapters": chapters, "next_quests": next_quests,
+                    "game": self._game_state(), "backups": self._backup_state(),
                     "players": sorted(players.values(), key=lambda p: p["name"].lower())}
+
+        def _game_state(self):
+            """In-game day/time/weather/spawn from level.dat."""
+            try:
+                path = os.path.join(self.world_dir, "level.dat")
+                with open(path, "rb") as f:
+                    root = parse_nbt(gzip.decompress(f.read()))
+                data = root.get("Data") or {}
+                day_time = data.get("DayTime") or 0
+                total_time = data.get("Time") or 0
+                minutes = int((day_time % 24000) / 1000.0 * 60)
+                hour = (6 + minutes // 60) % 24
+                return {
+                    "day": int(total_time // 24000) + 1,
+                    "time": "%02d:%02d" % (hour, minutes % 60),
+                    "raining": bool(data.get("raining")),
+                    "thundering": bool(data.get("thundering")),
+                    "spawn": [data.get("SpawnX"), data.get("SpawnY"),
+                              data.get("SpawnZ")],
+                }
+            except Exception:
+                return None
+
+        def _backup_state(self):
+            """SU backup zips next to the world dir + world size."""
+            try:
+                backups_dir = os.path.join(os.path.dirname(self.world_dir),
+                                           "backups")
+                zips = []
+                for fname in os.listdir(backups_dir):
+                    if fname.endswith(".zip"):
+                        fpath = os.path.join(backups_dir, fname)
+                        zips.append((os.path.getmtime(fpath),
+                                     os.path.getsize(fpath), fname))
+                zips.sort()
+                world_bytes = 0
+                for dirpath, _dirs, files in os.walk(self.world_dir):
+                    for fname in files:
+                        try:
+                            world_bytes += os.path.getsize(
+                                os.path.join(dirpath, fname))
+                        except OSError:
+                            pass
+                return {
+                    "count": len(zips),
+                    "latest_t": int(zips[-1][0]) if zips else None,
+                    "latest_mb": round(zips[-1][1] / 1048576) if zips else None,
+                    "total_mb": round(sum(z[1] for z in zips) / 1048576),
+                    "world_mb": round(world_bytes / 1048576),
+                }
+            except Exception:
+                return None
 
         def _player_stats(self, uuid):
             out = {"playtime_h": None, "deaths": None, "mob_kills": None,
@@ -848,13 +954,19 @@ data:
     #map{width:100%;max-width:1000px;background:#0b1220;border-radius:10px}
     .meta{max-width:1000px}
     .meta td:first-child{color:#9ca3af;width:180px}
+    img.head{width:22px;height:22px;vertical-align:-6px;margin-right:7px;border-radius:3px;image-rendering:pixelated}
+    .chapters{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:6px 18px;max-width:1000px;background:#1f2937;border-radius:10px;padding:14px 16px}
+    .chapters .row{display:flex;align-items:center;gap:10px;font-size:13px}
+    .chapters .nm{flex:0 0 150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .chapters .bar{flex:1}
+    .chapters .ct{flex:0 0 74px;text-align:right;color:#9ca3af}
     </style>
     </head>
     <body>
     <h1>GTNH Server Dashboard</h1>
     <div class="sub" id="subtitle">Loading&hellip;</div>
     <div class="grid">
-      <div class="card"><h2>Status</h2><div class="big" id="status">&mdash;</div><div class="small" id="session"></div><div class="small" id="restart"></div></div>
+      <div class="card"><h2>Status</h2><div class="big" id="status">&mdash;</div><div class="small" id="session"></div><div class="small" id="gametime"></div><div class="small" id="restart"></div></div>
       <div class="card"><h2>Players</h2><div class="big" id="players">&mdash;</div><div class="small" id="names"></div></div>
       <div class="card"><h2>TPS (overall)</h2><div class="big" id="tps">&mdash;</div><div class="small" id="tick"></div><div class="small" id="tickstats"></div></div>
       <div class="card"><h2>Overworld (Dim 0)</h2><div class="big" id="tps0">&mdash;</div><div class="small" id="tick0"></div></div>
@@ -872,6 +984,11 @@ data:
     <table><thead><tr><th>Player</th><th>Progress</th><th class="num">Quests</th><th>Current chapter</th></tr></thead>
     <tbody id="quests"><tr><td colspan="4">Loading&hellip;</td></tr></tbody></table>
     <div class="feed" id="recent-quests" style="margin-top:12px"></div>
+    <h2 class="section">Next available quests</h2>
+    <div class="sub">Prerequisites met, not yet completed (party progress)</div>
+    <div class="feed" id="next-quests"><div>Loading&hellip;</div></div>
+    <h2 class="section">Chapter breakdown</h2>
+    <div class="chapters" id="chapters"><div>Loading&hellip;</div></div>
 
     <h2 class="section">Player stats</h2>
     <table><thead><tr><th>Player</th><th class="num">Playtime</th><th class="num">Deaths</th><th class="num">Mob kills</th><th class="num">Sessions</th><th class="num">XP level</th><th>Location</th></tr></thead>
@@ -890,12 +1007,15 @@ data:
       <tr><td>Version</td><td id="version">&mdash;</td></tr>
       <tr><td>MOTD</td><td id="motd">&mdash;</td></tr>
       <tr><td>View distance</td><td id="vd">&mdash;</td></tr>
+      <tr><td>World size</td><td id="worldsize">&mdash;</td></tr>
+      <tr><td>Last backup</td><td id="backup">&mdash;</td></tr>
       <tr><td>Last poll</td><td id="poll">&mdash;</td></tr>
       <tr><td>Last error</td><td id="err">&mdash;</td></tr>
     </table>
     <script>
     var DIM_NAMES={0:"Overworld","-1":"Nether",1:"The End",7:"Twilight Forest",28:"Moon",29:"Mars",30:"Asteroids"};
     function dimName(id){ return DIM_NAMES[id] || ("Dim "+id); }
+    function head(uuid){ return uuid ? '<img class="head" alt="" loading="lazy" onerror="this.remove()" src="https://crafatar.com/avatars/'+uuid+'?size=44&overlay">' : ""; }
     function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
     function fmtTime(ts){ if(!ts) return "—"; return new Date(ts*1000).toLocaleString(); }
     function ago(ts){ if(!ts) return ""; var s=Math.floor(Date.now()/1000-ts); if(s<60) return s+"s ago"; if(s<3600) return Math.floor(s/60)+"m ago"; if(s<86400) return Math.floor(s/3600)+"h ago"; return Math.floor(s/86400)+"d ago"; }
@@ -936,17 +1056,23 @@ data:
       ctx.fillStyle="#9ca3af"; ctx.font="11px sans-serif";
       ctx.fillText("TPS (green, /20) and players (blue, /20)",8,14);
     }
-    var mapDim=null, lastPlayers=[], onlineNames=[];
+    var mapDim=null, lastPlayers=[], onlineNames=[], spawnPos=null;
+    var MARKERS=[
+      {dim:0, x:140, z:140, label:"Overworld base", anchor:true},
+      {dim:28, x:0, z:0, label:"Moon base (approx)", anchor:true}
+    ];
     function drawMap(){
       var c=document.getElementById("map"), ctx=c.getContext("2d");
       var W=c.width=c.offsetWidth, H=c.height=420; ctx.clearRect(0,0,W,H);
       var pts=lastPlayers.filter(function(p){ return p.pos && p.dimension===mapDim; });
+      var markers=MARKERS.filter(function(m){ return m.dim===mapDim; });
+      if(mapDim===0 && spawnPos) markers=markers.concat([{x:spawnPos[0], z:spawnPos[2], label:"Spawn"}]);
       document.getElementById("map-note").textContent = pts.length
-        ? "Last known positions in "+dimName(mapDim)+" (from playerdata; online players update on autosave). Grid = 500 blocks."
+        ? "Last known positions in "+dimName(mapDim)+" (from playerdata; online players update on autosave). Grid = 500 blocks. Squares = Admin Anchor 3×3 coverage (approx)."
         : "No saved player positions in "+dimName(mapDim)+".";
-      if(!pts.length) return;
-      var xs=pts.map(function(p){return p.pos[0];}).concat([0]);
-      var zs=pts.map(function(p){return p.pos[2];}).concat([0]);
+      if(!pts.length && !markers.length) return;
+      var xs=pts.map(function(p){return p.pos[0];}).concat([0]).concat(markers.map(function(m){return m.x;}));
+      var zs=pts.map(function(p){return p.pos[2];}).concat([0]).concat(markers.map(function(m){return m.z;}));
       var minX=Math.min.apply(null,xs), maxX=Math.max.apply(null,xs);
       var minZ=Math.min.apply(null,zs), maxZ=Math.max.apply(null,zs);
       var pad=300; minX-=pad; maxX+=pad; minZ-=pad; maxZ+=pad;
@@ -966,6 +1092,21 @@ data:
       ctx.strokeStyle="#374151";
       ctx.beginPath(); ctx.moveTo(X(0)-8,Y(0)); ctx.lineTo(X(0)+8,Y(0));
       ctx.moveTo(X(0),Y(0)-8); ctx.lineTo(X(0),Y(0)+8); ctx.stroke();
+      markers.forEach(function(m){
+        var x=X(m.x), y=Y(m.z);
+        if(m.anchor){
+          var half=24*scale;
+          ctx.strokeStyle="#fbbf24"; ctx.setLineDash([4,4]);
+          ctx.strokeRect(x-half, y-half, half*2, half*2);
+          ctx.setLineDash([]);
+        }
+        ctx.fillStyle="#fbbf24";
+        ctx.beginPath();
+        ctx.moveTo(x,y-7); ctx.lineTo(x+6,y); ctx.lineTo(x,y+7); ctx.lineTo(x-6,y);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle="#fde68a"; ctx.font="12px sans-serif";
+        ctx.fillText(m.label, x+9, y+4);
+      });
       var colors=["#34d399","#60a5fa","#fbbf24","#f87171","#a78bfa","#f472b6"];
       pts.forEach(function(p,i){
         var x=X(p.pos[0]), y=Y(p.pos[2]);
@@ -983,6 +1124,7 @@ data:
     function renderMapButtons(){
       var dims=[];
       lastPlayers.forEach(function(p){ if(p.pos && dims.indexOf(p.dimension)<0) dims.push(p.dimension); });
+      MARKERS.forEach(function(m){ if(dims.indexOf(m.dim)<0) dims.push(m.dim); });
       dims.sort(function(a,b){return a-b;});
       if(mapDim===null || dims.indexOf(mapDim)<0) mapDim=dims.indexOf(0)>=0?0:dims[0];
       var html="";
@@ -1017,6 +1159,10 @@ data:
         document.getElementById("cpu").textContent = d.pod_cpu_m==null ? "" : "CPU " + d.pod_cpu_m + "m";
         document.getElementById("uptime").textContent = d.uptime_pct==null ? "—" : d.uptime_pct + "%";
         document.getElementById("uptime-sub").textContent = "Since dashboard started";
+        var w0=d.world||{};
+        document.getElementById("gametime").textContent = w0.game ? ("In-game day "+w0.game.day+", "+w0.game.time+(w0.game.thundering?" · thunderstorm":w0.game.raining?" · raining":"")) : "";
+        document.getElementById("worldsize").textContent = w0.backups ? (w0.backups.world_mb.toLocaleString()+" MB") : "—";
+        document.getElementById("backup").textContent = w0.backups && w0.backups.latest_t ? (fmtTime(w0.backups.latest_t)+" ("+ago(w0.backups.latest_t)+", "+w0.backups.latest_mb+" MB, "+w0.backups.count+" kept)") : "—";
         document.getElementById("version").textContent = d.version || "—";
         document.getElementById("motd").textContent = d.motd || "—";
         document.getElementById("vd").textContent = d.view_distance==null ? "—" : d.view_distance;
@@ -1035,7 +1181,7 @@ data:
         document.getElementById("quest-sub").textContent = w.available ? (w.quests_total.toLocaleString()+" quests in the book") : "World data unavailable";
         var qHtml="";
         (w.leaderboard||[]).forEach(function(p){
-          qHtml+="<tr><td>"+esc(p.name)+(onlineNames.indexOf(p.name)>=0?" <span class='ok'>●</span>":"")+"</td>"
+          qHtml+="<tr><td>"+head(p.uuid)+esc(p.name)+(onlineNames.indexOf(p.name)>=0?" <span class='ok'>●</span>":"")+"</td>"
             +"<td><div class='bar'><div style='width:"+Math.min(100,p.pct||0)+"%'></div></div></td>"
             +"<td class='num'>"+p.completed.toLocaleString()+" ("+(p.pct==null?"—":p.pct+"%")+")</td>"
             +"<td>"+esc(p.chapter||"—")+"</td></tr>";
@@ -1046,12 +1192,23 @@ data:
           rq+="<div><span class='when'>"+ago(r.t)+"</span><strong>"+esc(r.player)+"</strong> completed <em>"+esc(r.quest)+"</em></div>";
         });
         document.getElementById("recent-quests").innerHTML=rq||"<div>No completions recorded yet</div>";
+        var nq="";
+        (w.next_quests||[]).forEach(function(g){
+          nq+="<div><strong>"+esc(g.chapter)+"</strong> <span class='small'>("+g.count+" available)</span><br><span class='small'>"+g.quests.map(esc).join(" · ")+(g.count>g.quests.length?" · …":"")+"</span></div>";
+        });
+        document.getElementById("next-quests").innerHTML=nq||"<div>Nothing available — prerequisites outstanding everywhere</div>";
+        var ch="";
+        (w.chapters||[]).forEach(function(c){
+          ch+="<div class='row'><span class='nm' title='"+esc(c.name)+"'>"+esc(c.name)+"</span><span class='bar'><div style='width:"+Math.min(100,c.pct||0)+"%'></div></span><span class='ct'>"+c.done+"/"+c.total+"</span></div>";
+        });
+        document.getElementById("chapters").innerHTML=ch||"<div>No chapter data yet</div>";
         // Player stats
         lastPlayers=w.players||[];
+        spawnPos=(w.game&&w.game.spawn)?w.game.spawn:null;
         var psHtml="";
         lastPlayers.forEach(function(p){
           var loc=p.pos?esc(dimName(p.dimension))+" "+Math.round(p.pos[0])+", "+Math.round(p.pos[1])+", "+Math.round(p.pos[2]):"—";
-          psHtml+="<tr><td>"+esc(p.name)+(onlineNames.indexOf(p.name)>=0?" <span class='ok'>●</span>":"")+"</td>"
+          psHtml+="<tr><td>"+head(p.uuid)+esc(p.name)+(onlineNames.indexOf(p.name)>=0?" <span class='ok'>●</span>":"")+"</td>"
             +"<td class='num'>"+(p.playtime_h==null?"—":p.playtime_h+" h")+"</td>"
             +"<td class='num'>"+(p.deaths==null?"—":p.deaths)+"</td>"
             +"<td class='num'>"+(p.mob_kills==null?"—":p.mob_kills.toLocaleString())+"</td>"
