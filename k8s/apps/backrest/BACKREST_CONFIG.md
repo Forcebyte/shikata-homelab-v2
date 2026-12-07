@@ -9,6 +9,7 @@ config PVC is lost, recreate using these specifications via the Backrest UI.
 - Type: Local filesystem
 - Path: /mnt/b2/backrest/repo
 - Password: (stored in ~/workspace/backrest-repo-password.txt, also in Patrick's password manager)
+- Prune: weekly, Sunday 00:00 (was monthly; changed Dec 7, 2026 — monthly prune let daily churn accumulate against the 10 GB B2 free cap)
 
 ### mysqlfs-repo (Secondary)
 - Type: Local filesystem
@@ -23,6 +24,7 @@ config PVC is lost, recreate using these specifications via the Backrest UI.
 - Schedule: 30 5 * * * (5:30 AM local)
 - Retention: 7 daily, 4 weekly, 3 monthly
 - Purpose: Full PVC backup to B2
+- Excludes: immich-upload (both PVCs), music, audiobookshelf audiobooks, slskd-downloads, readarr-data, rybbit data, and the GTNH world PVC's backups/ folder (rotating ServerUtilities zips, ~390 MiB/day of churn; excluded Dec 7, 2026)
 
 ### db-critical-mysqlfs (Secondary - Critical DBs)
 - Repository: mysqlfs-repo
