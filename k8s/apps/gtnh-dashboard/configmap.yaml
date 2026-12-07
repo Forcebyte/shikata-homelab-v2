@@ -13,6 +13,7 @@ data:
 
     Pure Python standard library only. No pip dependencies.
     """
+    import glob
     import gzip
     import json
     import os
@@ -36,8 +37,9 @@ data:
     HTTP_PORT = int(os.environ.get("HTTP_PORT", "8080"))
     WORLD_DIR = os.environ.get("WORLD_DIR", "/world-data/World")
     WORLD_REFRESH = int(os.environ.get("WORLD_REFRESH", "300"))
-    # Keep 24h of 30s samples in memory; /api/status serves the newest 240.
-    MAX_SAMPLES = 2880
+    # Keep 7 days of 30s samples (persisted to the state PVC); /api/status
+    # serves the newest 240 raw samples plus hourly buckets for the full week.
+    MAX_SAMPLES = 20160
     CHART_SAMPLES = 240
     MAX_EVENTS = 60
 
@@ -404,7 +406,8 @@ data:
             self.data = {"available": False, "quests_total": None,
                          "leaderboard": [], "recent": [], "players": [],
                          "chapters": [], "next_quests": [], "game": None,
-                         "backups": None}
+                         "backups": None, "race": [], "completions_24h": 0}
+            self.veins = []  # [{dim, type, x, z, depleted}] block coords
             self._quest_db_mtime = None
             self._quest_names = {}
             self._quest_lines = []  # [{name, order, quests: set(uuid)}]
@@ -422,7 +425,7 @@ data:
                 data = {"available": False, "quests_total": None,
                         "leaderboard": [], "recent": [], "players": [],
                         "chapters": [], "next_quests": [], "game": None,
-                        "backups": None}
+                        "backups": None, "race": [], "completions_24h": 0}
             with self.lock:
                 self.data = data
 
@@ -487,6 +490,7 @@ data:
             total = len(self._quest_names)
             leaderboard = []
             recent = []
+            race = []
             players = {}
             progress_dir = os.path.join(self.world_dir, "betterquesting", "QuestProgress")
             for fname in sorted(os.listdir(progress_dir)):
@@ -511,6 +515,8 @@ data:
                         ts = max(ts, record.get("timestamp:4", 0))
                     completed[quuid] = ts
                 name = names.get(uuid, uuid[:8])
+                race_points = sorted(ts // 1000 for ts in completed.values() if ts)
+                race.append({"name": name, "times": race_points})
                 # Chapter with the most recent completion = where they are now.
                 chapter = None
                 if completed:
@@ -576,11 +582,71 @@ data:
             for uuid, player in players.items():
                 player.update(self._player_stats(uuid))
                 player.update(self._player_position(uuid))
+            self.veins = self._collect_veins()
+            cutoff = time.time() - 86400
+            completions_24h = sum(
+                1 for series in race for t in series["times"] if t >= cutoff)
+            # Downsample race series to one cumulative point per day.
+            race_out = []
+            for series in race:
+                points = []
+                for t in series["times"]:
+                    day = t - (t % 86400)
+                    if points and points[-1][0] == day:
+                        points[-1][1] += 1
+                    else:
+                        prev = points[-1][1] if points else 0
+                        points.append([day, prev + 1])
+                race_out.append({"name": series["name"], "points": points})
             return {"available": True, "quests_total": total,
                     "leaderboard": leaderboard, "recent": recent,
                     "chapters": chapters, "next_quests": next_quests,
                     "game": self._game_state(), "backups": self._backup_state(),
+                    "race": race_out, "completions_24h": completions_24h,
+                    "vein_count": len(self.veins),
                     "players": sorted(players.values(), key=lambda p: p["name"].lower())}
+
+        def _collect_veins(self):
+            # VisualProspecting ore veins from the server save.
+            veins = []
+            pattern = os.path.join(os.path.dirname(self.world_dir),
+                                   "visualprospecting", "server", "*", "DIM*.dat")
+            for path in glob.glob(pattern):
+                try:
+                    with open(path, "rb") as f:
+                        root = parse_nbt(gzip.decompress(f.read()))
+                except Exception:
+                    continue
+                dim = root.get("dim")
+                ores = root.get("ores") or {}
+                palette = ores.get("palette") or []
+                chunk_x = ores.get("chunkX") or []
+                chunk_z = ores.get("chunkZ") or []
+                type_idx = ores.get("veinTypeIndex") or []
+                depleted = ores.get("depleted") or b""
+                for i in range(min(len(chunk_x), len(chunk_z), len(type_idx))):
+                    idx = type_idx[i]
+                    vtype = palette[idx] if 0 <= idx < len(palette) else "unknown"
+                    veins.append({
+                        "dim": dim, "type": vtype,
+                        "x": chunk_x[i] * 16 + 8, "z": chunk_z[i] * 16 + 8,
+                        "depleted": bool(depleted[i]) if i < len(depleted) else False,
+                    })
+            return veins
+
+        def search_veins(self, query, dim, base_x, base_z, limit=50):
+            query = (query or "").lower()
+            results = []
+            for vein in self.veins:
+                if dim is not None and vein["dim"] != dim:
+                    continue
+                if query and query not in vein["type"].lower():
+                    continue
+                dx = vein["x"] - base_x
+                dz = vein["z"] - base_z
+                results.append(dict(vein, dist=int((dx * dx + dz * dz) ** 0.5)))
+            results.sort(key=lambda v: v["dist"])
+            return results[:limit]
 
         def _game_state(self):
             """In-game day/time/weather/spawn from level.dat."""
