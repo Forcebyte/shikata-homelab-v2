@@ -14,10 +14,17 @@ spec:
         app: openclaw
     spec:
       automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1000
       initContainers:
         - name: init-config
           image: ghcr.io/openclaw/openclaw:latest@sha256:616206e47b0fece695b883035b9720ac990a33e17d8df9f9aa9d0fbeaf82b45c # {"$imagepolicy": "flux-system:openclaw"}
           imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
           command:
             - sh
             - -c
@@ -60,6 +67,11 @@ spec:
         - name: onboarding
           image: ghcr.io/openclaw/openclaw:latest@sha256:616206e47b0fece695b883035b9720ac990a33e17d8df9f9aa9d0fbeaf82b45c # {"$imagepolicy": "flux-system:openclaw"}
           imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
           command:
             - sh
             - -c
@@ -109,6 +121,9 @@ spec:
               memory: "512Mi"
           securityContext:
             allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
       volumes:
         - name: openclaw-data
           persistentVolumeClaim:
