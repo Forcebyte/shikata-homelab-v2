@@ -65,7 +65,7 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
       initContainers:
         - name: configure-mods
-          image: alpine:latest
+          image: alpine:3.25
           imagePullPolicy: IfNotPresent
           command:
             - /bin/sh

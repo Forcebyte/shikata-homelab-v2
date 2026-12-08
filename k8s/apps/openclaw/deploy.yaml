@@ -58,7 +58,7 @@ spec:
               mountPath: /home/node
               subPath: openclaw-home
         - name: onboarding
-          image: ghcr.io/openclaw/openclaw:latest
+          image: ghcr.io/openclaw/openclaw:latest@sha256:616206e47b0fece695b883035b9720ac990a33e17d8df9f9aa9d0fbeaf82b45c # {"$imagepolicy": "flux-system:openclaw"}
           imagePullPolicy: IfNotPresent
           command:
             - sh
@@ -83,7 +83,7 @@ spec:
               subPath: openclaw-home
       containers:
         - name: openclaw
-          image: ghcr.io/openclaw/openclaw:latest
+          image: ghcr.io/openclaw/openclaw:latest@sha256:616206e47b0fece695b883035b9720ac990a33e17d8df9f9aa9d0fbeaf82b45c # {"$imagepolicy": "flux-system:openclaw"}
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 18791
