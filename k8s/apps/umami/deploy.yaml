@@ -24,6 +24,11 @@ spec:
       containers:
         - name: umami
           image: ghcr.io/umami-software/umami:3.5.1@sha256:3a7d6bc4a873db874c0674fd38cddb2507d416dc7beccacd19e2d196d02222a0 # {"$imagepolicy": "flux-system:umami"}
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 1001
+            runAsGroup: 1001
           ports:
             - containerPort: 3000
           env:

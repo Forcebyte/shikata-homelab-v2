@@ -65,6 +65,9 @@ spec:
               memory: "256Mi"
           securityContext:
             allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
 ---
 
 apiVersion: traefik.io/v1alpha1
