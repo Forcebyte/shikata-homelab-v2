@@ -3,3 +3,4 @@ kind: Kustomization
 resources:
   - ./default-deny.yaml
   - ./cronjob-allows.yaml
+  - ./kube-system.yaml
