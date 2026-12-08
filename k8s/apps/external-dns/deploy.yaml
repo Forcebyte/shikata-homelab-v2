@@ -76,6 +76,9 @@ spec:
                   key: api-token
           securityContext:
             allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
           resources:
             requests:
               memory: "64Mi"
