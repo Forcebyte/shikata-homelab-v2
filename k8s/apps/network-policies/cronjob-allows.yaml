@@ -1,0 +1,88 @@
+# kubectl CronJob pods: DNS + API server only. These pods previously had no
+# policy at all; the namespace default-deny would otherwise break them.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gtnh-restart-cronjob
+  namespace: gregtech
+spec:
+  podSelector:
+    matchLabels:
+      app: gtnh-restart
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    # DNS
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Kubernetes API server (post-DNAT destination: node IP:6443)
+    - to:
+        - ipBlock:
+            cidr: 10.0.1.216/32
+      ports:
+        - protocol: TCP
+          port: 6443
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: rollout-latest-cronjob
+  namespace: rollout-latest
+spec:
+  podSelector:
+    matchLabels:
+      app: rollout-latest
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    # DNS
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Kubernetes API server (post-DNAT destination: node IP:6443)
+    - to:
+        - ipBlock:
+            cidr: 10.0.1.216/32
+      ports:
+        - protocol: TCP
+          port: 6443
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: image-scale-cron
+  namespace: flux-system
+spec:
+  podSelector:
+    matchLabels:
+      app: image-scale-cron
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    # DNS
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Kubernetes API server (post-DNAT destination: node IP:6443)
+    - to:
+        - ipBlock:
+            cidr: 10.0.1.216/32
+      ports:
+        - protocol: TCP
+          port: 6443
