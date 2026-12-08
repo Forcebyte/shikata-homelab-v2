@@ -45,3 +45,4 @@ resources:
   - ./traefik-addons
   - ./filestash
   - ./wireguard
+  - ./network-policies
