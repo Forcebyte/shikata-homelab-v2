@@ -114,3 +114,12 @@ spec:
       ports:
         - protocol: TCP
           port: 443
+    # Kubernetes API server for the ingress-list widget. Egress policy is
+    # evaluated after DNAT: destination is node IP:6443, not 10.43.0.1:443,
+    # so the 443 rule above never matched it.
+    - to:
+        - ipBlock:
+            cidr: 10.0.1.216/32
+      ports:
+        - protocol: TCP
+          port: 6443
