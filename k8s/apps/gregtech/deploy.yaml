@@ -43,6 +43,13 @@ spec:
           env:
             - name: EULA
               value: "TRUE"
+            # Pin RCON password from the shared secret so server.properties
+            # stops drifting on restart (dashboard auth broke Dec 6 and 9).
+            - name: RCON_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: gtnh-rcon
+                  key: rcon-password
             - name: TZ
               value: "Etc/UTC"
             - name: TYPE
