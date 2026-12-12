@@ -1,0 +1,13 @@
+# Middleware for Umami analytics (script injection via rewrite-body).
+# Moved here in oauth2-proxy migration PR 3 (was in github-oauth/deploy.yaml).
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: umami
+  namespace: kube-system
+spec:
+  plugin:
+    rewrite-body:
+      rewrites:
+        - regex: </head>
+          replacement: <script defer src="https://umami.forcebyte.org/script.js" data-website-id="fb631b02-fad2-4bfa-b2d5-05b6e9997a03"></script></head>

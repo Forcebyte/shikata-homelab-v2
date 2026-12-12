@@ -142,47 +142,6 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: github-oauth-server
-  namespace: kube-system
-spec:
-  podSelector:
-    matchLabels:
-      app: github-oauth-server
-  policyTypes:
-    - Ingress
-    - Egress
-  ingress:
-    - from:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: traefik
-      ports:
-        - protocol: TCP
-          port: 80
-  egress:
-    # DNS
-    - to:
-        - namespaceSelector: {}
-        - ipBlock:
-            cidr: 10.43.0.10/32
-        - ipBlock:
-            cidr: 10.42.0.0/16
-      ports:
-        - protocol: UDP
-          port: 53
-        - protocol: TCP
-          port: 53
-    # GitHub OAuth/API
-    - to:
-        - ipBlock:
-            cidr: 0.0.0.0/0
-      ports:
-        - protocol: TCP
-          port: 443
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
   name: helm-install-jobs
   namespace: kube-system
 spec:

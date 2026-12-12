@@ -3,3 +3,4 @@ kind: Kustomization
 resources:
   - helm-config.yaml
   - bouncer-middleware.yaml
+  - umami-middleware.yaml
