@@ -1,8 +1,8 @@
 # oauth2-proxy: replacement GitHub OAuth gate (PR 1 of migration off the
 # abandoned MuXiu1997 traefik-github-oauth plugin/server, dead since 2023).
-# Additive only: runs alongside github-oauth-server; the existing
-# github-oauth Middleware and all routes are untouched. Cutover (PR 2)
-# redefines the github-oauth Middleware as forwardAuth to this service.
+# PR 1 deployed it alongside github-oauth-server; PR 2 cutover redefined
+# the github-oauth Middleware as a chain (errors + forwardAuth) to this
+# service. Old server remains for rollback until PR 3 cleanup.
 # Secrets: client ID/secret reused from github-oauth-secret; cookie secret
 # in oauth2-proxy-secret (created out-of-band, not in git).
 apiVersion: apps/v1
@@ -38,6 +38,7 @@ spec:
             - --cookie-secure=true
             - --whitelist-domain=.forcebyte.org
             - --reverse-proxy=true
+            - --trusted-proxy-ip=10.42.0.0/24
             - --http-address=0.0.0.0:4180
             - --redirect-url=https://github-oauth.forcebyte.org/oauth2/callback
             - --skip-provider-button=true
@@ -128,12 +129,12 @@ spec:
         - name: oauth2-proxy
           port: 4180
 ---
-# Test middleware for PR 1 verification only; not attached to any route.
-# PR 2 redefines the github-oauth Middleware with this forwardAuth spec.
+# ForwardAuth check against oauth2-proxy; referenced by the github-oauth
+# chain Middleware (k8s/apps/github-oauth/deploy.yaml).
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
-  name: github-oauth-test
+  name: github-oauth-forwardauth
   namespace: kube-system
 spec:
   forwardAuth:
@@ -142,3 +143,19 @@ spec:
     authResponseHeaders:
       - X-Auth-Request-User
       - X-Auth-Request-Email
+---
+# Turns oauth2-proxy 401 (unauthenticated) into a login redirect,
+# preserving the original URL via rd for post-login return.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: github-oauth-errors
+  namespace: kube-system
+spec:
+  errors:
+    status:
+      - "401"
+    service:
+      name: oauth2-proxy
+      port: 4180
+    query: "/oauth2/start?rd={url}"
