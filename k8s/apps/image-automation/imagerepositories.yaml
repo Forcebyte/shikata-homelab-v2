@@ -101,31 +101,6 @@ spec:
 apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImageRepository
 metadata:
-  name: github-oauth
-  namespace: flux-system
-spec:
-  image: muxiu1997/traefik-github-oauth-server
-  interval: 30m
----
-apiVersion: image.toolkit.fluxcd.io/v1
-kind: ImagePolicy
-metadata:
-  name: github-oauth
-  namespace: flux-system
-spec:
-  imageRepositoryRef:
-    name: github-oauth
-  filterTags:
-    pattern: "^latest$"
-  policy:
-    alphabetical:
-      order: asc
-  digestReflectionPolicy: Always
-  interval: 60m
----
-apiVersion: image.toolkit.fluxcd.io/v1
-kind: ImageRepository
-metadata:
   name: homepage
   namespace: flux-system
 spec:

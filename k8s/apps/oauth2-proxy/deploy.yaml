@@ -1,8 +1,8 @@
-# oauth2-proxy: replacement GitHub OAuth gate (PR 1 of migration off the
-# abandoned MuXiu1997 traefik-github-oauth plugin/server, dead since 2023).
-# PR 1 deployed it alongside github-oauth-server; PR 2 cutover redefined
-# the github-oauth Middleware as a chain (errors + forwardAuth) to this
-# service. Old server remains for rollback until PR 3 cleanup.
+# oauth2-proxy: GitHub OAuth gate for *.forcebyte.org (replaced the
+# abandoned MuXiu1997 traefik-github-oauth plugin/server, dead since 2023;
+# migration PRs #204/#205/#206, old stack removed in PR 3 cleanup).
+# Session tuning: cookie-refresh 1h (pairs with GitHub token expiration),
+# cookie-expire 72h.
 # Secrets: client ID/secret reused from github-oauth-secret; cookie secret
 # in oauth2-proxy-secret (created out-of-band, not in git).
 apiVersion: apps/v1
@@ -36,6 +36,8 @@ spec:
             - --email-domain=*
             - --cookie-domain=.forcebyte.org
             - --cookie-secure=true
+            - --cookie-refresh=1h
+            - --cookie-expire=72h
             - --whitelist-domain=.forcebyte.org
             - --reverse-proxy=true
             - --trusted-proxy-ip=10.42.0.0/24
@@ -107,8 +109,8 @@ spec:
       targetPort: 4180
   type: ClusterIP
 ---
-# /oauth2/* on the existing auth hostname goes to oauth2-proxy; the old
-# server keeps Path(`/`) and PathPrefix(`/oauth/redirect`) untouched.
+# /oauth2/* on the auth hostname goes to oauth2-proxy. Host root and old
+# /oauth/redirect paths have no route (404) since PR 3 removed the old server.
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
@@ -130,7 +132,7 @@ spec:
           port: 4180
 ---
 # ForwardAuth check against oauth2-proxy; referenced by the github-oauth
-# chain Middleware (k8s/apps/github-oauth/deploy.yaml).
+# chain Middleware below.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
@@ -163,3 +165,18 @@ spec:
     # original 401 status and browsers do not follow it.
     statusRewrites:
       "401": 302
+---
+# Chain Middleware referenced by all gated routes as
+# kube-system-github-oauth@kubernetescrd. Errors middleware turns
+# oauth2-proxy 401 into a login redirect; forwardAuth does the check.
+# Allowlist lives in oauth2-proxy args (--github-user).
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: github-oauth
+  namespace: kube-system
+spec:
+  chain:
+    middlewares:
+      - name: github-oauth-errors
+      - name: github-oauth-forwardauth
