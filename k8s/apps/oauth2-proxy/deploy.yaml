@@ -158,4 +158,8 @@ spec:
     service:
       name: oauth2-proxy
       port: 4180
-    query: "/oauth2/start?rd={url}"
+    query: "/oauth2/sign_in?rd={url}"
+    # Without this, Traefik serves oauth2-proxy redirect under the
+    # original 401 status and browsers do not follow it.
+    statusRewrites:
+      "401": 302
