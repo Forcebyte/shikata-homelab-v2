@@ -12,6 +12,7 @@ resources:
   - ./flux-system
   - ./image-automation
   - ./github-oauth
+  - ./oauth2-proxy
   - ./gregtech
   - ./gtnh-dashboard
   - ./homepage
