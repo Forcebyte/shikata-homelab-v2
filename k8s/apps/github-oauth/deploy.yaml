@@ -87,24 +87,21 @@ spec:
         - name: github-oauth-server
           port: 80
 ---
-# Middleware for GitHub OAuth
+# Middleware for GitHub OAuth (PR 2 cutover: oauth2-proxy ForwardAuth).
+# Chain: errors middleware turns oauth2-proxy 401 into a redirect to
+# /oauth2/start with the original URL as rd; forwardAuth does the check.
+# Allowlist now lives in oauth2-proxy args (--github-user). Old plugin
+# server still running for rollback until PR 3 cleanup.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
   name: github-oauth
   namespace: kube-system
 spec:
-  plugin:
-    github-oauth:
-      logLevel: info
-      apiBaseUrl: "http://github-oauth-server"
-      whitelist:
-        logins:
-          - "Forcebyte"
-          - "KieranWilson10"
-        ids:
-          - "44551053"
-          - "14334768"
+  chain:
+    middlewares:
+      - name: github-oauth-errors
+      - name: github-oauth-forwardauth
 ---
 # Middleware for Umami analytics (script injection)
 apiVersion: traefik.io/v1alpha1
