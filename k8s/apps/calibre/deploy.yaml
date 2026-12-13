@@ -130,7 +130,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: calibre
-          image: linuxserver/calibre:latest@sha256:23fce5825b400333d106b72b460c93a378658ba81eb7bddf958b97a45b3a6345 # {"$imagepolicy": "flux-system:calibre"}
+          image: linuxserver/calibre:latest@sha256:c70c417326a95bd2c72454c1c50448887af416b45ecc97145a4d7731b7b22612 # {"$imagepolicy": "flux-system:calibre"}
           imagePullPolicy: Always
           ports:
             - containerPort: 8080 # Default port for Calibre
