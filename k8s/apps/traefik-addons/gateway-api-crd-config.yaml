@@ -1,0 +1,13 @@
+# Workaround for k3s v1.37.3+k3s1 gateway-api-crd retry loop
+# (k3s-io/k3s#15097: klipper-helm leaves forceConflicts on with
+# server-side apply off, so every upgrade fails and retries,
+# bloating kine state.db). Remove once k3s v1.37.4+ is installed
+# and the chart completes cleanly.
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: gateway-api-crd
+  namespace: kube-system
+spec:
+  failurePolicy: retry
+  forceConflicts: false
