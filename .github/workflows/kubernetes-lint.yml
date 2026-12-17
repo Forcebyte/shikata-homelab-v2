@@ -5,10 +5,10 @@ on:
     branches: [ main ]
     paths:
       - 'k8s/**'
+  # No paths filter on pull_request: Kubernetes Manifest Lint is a required
+  # status check, so it must report on every PR or non-k8s PRs can never merge.
   pull_request:
     branches: [ main ]
-    paths:
-      - 'k8s/**'
 
 permissions:
   contents: read
