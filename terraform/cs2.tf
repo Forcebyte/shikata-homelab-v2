@@ -18,7 +18,7 @@ resource "kubernetes_secret" "cs2-secrets" {
 
   data = {
     "steamAccount" = var.steam_account_key
-    "apiKey" = var.steam_api_key
+    "apiKey"       = var.steam_api_key
   }
 
   type = "Opaque"
