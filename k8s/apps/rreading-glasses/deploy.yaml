@@ -22,6 +22,22 @@ spec:
       containers:
         - name: rreading-glasses
           image: blampe/rreading-glasses:hardcover@sha256:3f017a51d9007b715303a20f481c822e4df66485fc9e5f57f6fdf1de840dc02f # {"$imagepolicy": "flux-system:rreading-glasses"}
+          readinessProbe:
+            httpGet:
+              path: /ping
+              port: 8788
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: 8788
+            initialDelaySeconds: 120
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
           command: ["/main"]
           args: ["serve", "--upstream=hardcover.app"]
           ports:

@@ -51,6 +51,22 @@ spec:
       containers:
         - name: calibre-web
           image: linuxserver/calibre-web:latest@sha256:1b7f45f085134ffef3e64213a0a63d4f904919ea5c45bb556be5287ee6fa9134 # {"$imagepolicy": "flux-system:calibre-web"}
+          readinessProbe:
+            httpGet:
+              path: /login
+              port: 8083
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /login
+              port: 8083
+            initialDelaySeconds: 120
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
           imagePullPolicy: Always
           ports:
             - containerPort: 8083 # Default port for Calibre-Web
@@ -131,6 +147,22 @@ spec:
       containers:
         - name: calibre
           image: linuxserver/calibre:latest@sha256:c70c417326a95bd2c72454c1c50448887af416b45ecc97145a4d7731b7b22612 # {"$imagepolicy": "flux-system:calibre"}
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 60
+            periodSeconds: 15
+            timeoutSeconds: 10
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 180
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 6
           imagePullPolicy: Always
           ports:
             - containerPort: 8080 # Default port for Calibre
