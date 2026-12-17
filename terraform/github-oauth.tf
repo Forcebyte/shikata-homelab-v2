@@ -5,7 +5,7 @@ resource "kubernetes_secret" "traefik_github_oauth-kubesystem" {
   }
 
   data = {
-    "clientId" = var.github_oauth_client_id
+    "clientId"     = var.github_oauth_client_id
     "clientSecret" = var.github_oauth_client_secret
   }
 
