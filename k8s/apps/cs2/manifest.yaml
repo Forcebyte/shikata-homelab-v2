@@ -59,6 +59,9 @@ spec:
             limits:
               memory: "2Gi"
           securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
             allowPrivilegeEscalation: false
       volumes:
         - name: cs2-data
