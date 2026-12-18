@@ -46,6 +46,9 @@ spec:
         # this scale. Same root cause blocks autovacuum workers.
         - -c
         - max_parallel_workers_per_gather=0
+        # Same for parallel index vacuum: VACUUM hangs in ParallelFinish.
+        - -c
+        - max_parallel_maintenance_workers=0
         ports:
         - containerPort: 5432
         env:
