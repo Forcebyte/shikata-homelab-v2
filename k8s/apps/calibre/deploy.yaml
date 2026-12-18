@@ -241,8 +241,8 @@ metadata:
   namespace: qbittorrent
   annotations:
     external-dns.kubernetes.io/target: "140.238.159.81"
-    kubernetes.io/ingress.class: traefik
 spec:
+  ingressClassName: traefik
   entryPoints:
     - web
     - websecure
@@ -276,8 +276,8 @@ metadata:
   namespace: qbittorrent
   annotations:
     external-dns.kubernetes.io/target: calibre-reader.forcebyte.org
-    kubernetes.io/ingress.class: traefik
 spec:
+  ingressClassName: traefik
   entryPoints:
     - web
     - websecure
@@ -301,8 +301,8 @@ metadata:
   namespace: qbittorrent
   annotations:
     external-dns.kubernetes.io/target: calibre-server.forcebyte.org
-    kubernetes.io/ingress.class: traefik
 spec:
+  ingressClassName: traefik
   entryPoints:
     - web
     - websecure

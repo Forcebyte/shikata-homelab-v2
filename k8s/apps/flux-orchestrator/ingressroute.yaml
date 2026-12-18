@@ -4,9 +4,9 @@ metadata:
   name: traefik-ingress-flux-orchestrator
   namespace: flux-orchestrator
   annotations:
-    kubernetes.io/ingress.class: traefik
     external-dns.kubernetes.io/target: "140.238.159.81"
 spec:
+  ingressClassName: traefik
   entryPoints:
     - web
     - websecure

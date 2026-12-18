@@ -93,8 +93,8 @@ metadata:
   namespace: qbittorrent
   annotations:
     external-dns.kubernetes.io/target: "140.238.159.81"
-    kubernetes.io/ingress.class: traefik
 spec:
+  ingressClassName: traefik
   entryPoints:
     - web
     - websecure
