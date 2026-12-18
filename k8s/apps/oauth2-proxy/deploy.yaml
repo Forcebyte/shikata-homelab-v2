@@ -118,8 +118,8 @@ metadata:
   namespace: kube-system
   annotations:
     external-dns.kubernetes.io/target: "140.238.159.81"
-    kubernetes.io/ingress.class: traefik
 spec:
+  ingressClassName: traefik
   entryPoints:
     - web
     - websecure
@@ -142,6 +142,10 @@ spec:
   forwardAuth:
     address: http://oauth2-proxy.kube-system.svc.cluster.local:4180/oauth2/auth
     trustForwardHeader: true
+    # Bound the auth response body; unset logs a DoS warning per request
+    # through this middleware. /oauth2/auth replies are 202/401 with a
+    # tiny body, so 1MiB is generous headroom.
+    maxResponseBodySize: 1048576
     authResponseHeaders:
       - X-Auth-Request-User
       - X-Auth-Request-Email

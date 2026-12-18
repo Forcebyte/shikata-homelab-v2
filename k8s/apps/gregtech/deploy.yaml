@@ -108,8 +108,8 @@ metadata:
   annotations:
     external-dns.kubernetes.io/target: gregtech.forcebyte.org
     external-dns.kubernetes.io/cloudflare-proxied: "false"
-    kubernetes.io/ingress.class: traefik
 spec:
+  ingressClassName: traefik
   entryPoints:
     - minecraft-gregtech
   routes:
