@@ -27,6 +27,9 @@ spec:
         app: openwebui
     spec:
       automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
       containers:
         - name: openwebui
           image: ghcr.io/open-webui/open-webui:main@sha256:e395a16445712837b23b3ac3a23b9c02040a06b0db9fb6a5b95e68893ee5ee6c # {"$imagepolicy": "flux-system:open-webui"}
@@ -56,6 +59,9 @@ spec:
             limits:
               memory: "1Gi"
           securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
             allowPrivilegeEscalation: false
       volumes:
         - name: openwebui-data

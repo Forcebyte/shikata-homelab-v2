@@ -14,6 +14,9 @@ spec:
         app: filestash
     spec:
       automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
       containers:
         - name: app
           image: machines/filestash:latest@sha256:179c3bb8b65fdc78808997ef5f500330b8bb024d0cf15aaecb7a9ecf9db1065b # {"$imagepolicy": "flux-system:filestash"}
@@ -41,6 +44,9 @@ spec:
             limits:
               memory: "256Mi"
           securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
             allowPrivilegeEscalation: false
         - name: wopi-server
           image: collabora/code:24.04.10.2.1
