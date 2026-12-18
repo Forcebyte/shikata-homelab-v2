@@ -29,6 +29,9 @@ spec:
         app: aurral
     spec:
       automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
       containers:
         - name: aurral
           image: ghcr.io/lklynet/aurral:latest@sha256:56e116d4b82d47b938ba0abdcc8af90cf66a9fe1e798d78edf46a4add847aed1 # {"$imagepolicy": "flux-system:aurral"}
@@ -57,6 +60,9 @@ spec:
             - name: slskd-downloads
               mountPath: /data/slskd-downloads
           securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
             allowPrivilegeEscalation: false
       volumes:
         - name: aurral-config
