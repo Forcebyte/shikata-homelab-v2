@@ -27,6 +27,9 @@ spec:
         app: minecraft-ftb
     spec:
       automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
       containers:
         - name: minecraft-ftb
           image: itzg/minecraft-server:java8
@@ -59,6 +62,9 @@ spec:
             limits:
               memory: "4Gi"
           securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
             allowPrivilegeEscalation: false
       volumes:
         - name: minecraft-ftb-world-infinityevolved

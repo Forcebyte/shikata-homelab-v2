@@ -52,3 +52,7 @@ The only *real* limitation of this is storage costs, at the moment my homelab do
 - Flux auto-syncs this repository every 30 seconds
 - Terraform plan/applies this repository on file changes to the `terraform` folder
 
+
+## Non-root exceptions (H4, Dec 2026)
+
+Guaranteed non-root (runAsNonRoot) is the default for app workloads. Documented exceptions that run a root init by design and drop to an unprivileged user (PUID/PGID 1000) for the app process: linuxserver-family images (qbittorrent, lidarr, prowlarr, calibre, calibre-web) and readarr (bookshelf, s6-overlay) — forcing runAsUser breaks s6 init. Backrest runs as root deliberately (reads all PVCs for backup; PSS exception). phpmyadmin (parked) is Apache on port 80, root by design. Filestash Collabora sidecar runs root (explicit runAsUser: 0); filestash itself is non-root. Terraria-calamity has a root chown init container; the server is uid 1000. k3s infra (coredns, csi-nfs privileged, klipper-lb, local-path-provisioners, flux controllers) is upstream-managed.

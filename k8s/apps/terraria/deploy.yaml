@@ -27,6 +27,9 @@ spec:
         app: terraria
     spec:
       automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
       containers:
         - name: terraria
           image: ryshe/terraria:tshock-1.4.5.6-6.1.0@sha256:b1c89f7f359abfe1171db454101853c3812b581eecd0f4eeabb9e9f77da240ef # {"$imagepolicy": "flux-system:terraria"}
@@ -60,6 +63,9 @@ spec:
             limits:
               memory: "1Gi"
           securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
             allowPrivilegeEscalation: false
       volumes:
         - name: terraria-world
