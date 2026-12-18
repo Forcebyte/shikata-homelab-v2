@@ -24,3 +24,16 @@ Migrated out of the retired rybbit namespace on 2026-10-21 (the instance
 originally served Rybbit; Rybbit itself was decommissioned the same day).
 Data moved with a logical pg_dumpall copy; the old volume was retained
 until the new instance verified, then deleted.
+
+## Autovacuum broken -> nightly VACUUM CronJob (Dec 17, 2026)
+Autovacuum workers never start: the postmaster logs "autovacuum worker took
+too long to start; canceled" every 60s (since Nov 29, 2026). Same root
+cause family as io_method=sync above -- signal delivery between postgres
+processes fails with EPERM under the containerd AppArmor profile
+(cri-containerd.apparmor.d//&unconfined). Parallel workers are likewise
+disabled (max_parallel_workers_per_gather=0, max_parallel_maintenance_workers=0;
+PRs #213/#214). Until/unless the AppArmor issue is fixed, the
+postgres-vacuum CronJob (vacuum-cronjob.yaml) runs VACUUM ANALYZE on every
+database nightly at 03:15 America/Toronto, between the 02:30/04:00/05:30
+backups. If autovacuum is ever fixed and verified, this CronJob can be
+retired (or kept as a belt-and-braces analyze).

@@ -40,6 +40,8 @@ spec:
         app: hytale
     spec:
       automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1000
       containers:
         - name: hytale
           image: ghcr.io/forcebyte/hytale-server:latest-arm64@sha256:06b4d2792b4119e20c1086ab928b32c3c96de95ebc8a42c965f9ff0e98fb8fa4 # {"$imagepolicy": "flux-system:hytale"}
@@ -70,6 +72,9 @@ spec:
               memory: "2Gi"
           securityContext:
             allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
       volumes:
         - name: hytale-data
           persistentVolumeClaim:

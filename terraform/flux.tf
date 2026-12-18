@@ -39,7 +39,7 @@ resource "kubernetes_secret" "github_token" {
   }
 
   data = {
-    "address" = var.github_fluxcd_token
+    "token" = var.github_fluxcd_token
   }
 
   type = "Opaque"

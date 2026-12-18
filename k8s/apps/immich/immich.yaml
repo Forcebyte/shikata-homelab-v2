@@ -200,7 +200,7 @@ spec:
               name: immich-pg
         - name: POSTGRES_DB
           value: immich
-        image: pgvector/pgvector:pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782 # {"$imagepolicy": "flux-system:immich-postgres"}
+        image: pgvector/pgvector:pg18@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d # {"$imagepolicy": "flux-system:immich-postgres"}
         imagePullPolicy: IfNotPresent
         name: postgres
         ports:
@@ -341,12 +341,17 @@ metadata:
   namespace: immich
   annotations:
     external-dns.kubernetes.io/target: "140.238.159.81"
-    kubernetes.io/ingress.class: traefik
 spec:
+  ingressClassName: traefik
   entryPoints:
   - web
   - websecure
   routes:
+  # Accepted exception (audit M9, confirmed Dec 6, 2026): /api and
+  # /.well-known/immich bypass the GitHub gate because the Immich mobile
+  # app authenticates with its own API key/session token and cannot do
+  # the GitHub login redirect. Immich enforces its own auth on these
+  # paths; the web UI route below stays gated.
   - kind: Rule
     match: Host(`immich.forcebyte.org`) && (PathPrefix(`/api`) || PathPrefix(`/.well-known/immich`))
     priority: 100

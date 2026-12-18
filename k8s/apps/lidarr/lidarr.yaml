@@ -34,7 +34,23 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: lidarr
-          image: lscr.io/linuxserver/lidarr:latest@sha256:c4285344c994b34e1ae7db8d57c1702dcfe88b8e10c98a0cdf0f74aba8b58b9c # {"$imagepolicy": "flux-system:lidarr"}
+          image: lscr.io/linuxserver/lidarr:latest@sha256:d5d36bde027db0f0a220998405133b91f2e0bb72126a581677457c05a251d6e4 # {"$imagepolicy": "flux-system:lidarr"}
+          readinessProbe:
+            httpGet:
+              path: /ping
+              port: 8686
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: 8686
+            initialDelaySeconds: 120
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
           imagePullPolicy: Always
           ports:
             - containerPort: 8686
@@ -45,6 +61,10 @@ spec:
               value: "1000"
             - name: TZ
               value: "Etc/UTC"
+            - name: DOTNET_gcServer
+              value: "0"
+            - name: DOTNET_GCConserveMemory
+              value: "5"
           resources:
             requests:
               memory: "128Mi"
@@ -96,8 +116,8 @@ metadata:
   namespace: qbittorrent
   annotations:
     external-dns.kubernetes.io/target: "140.238.159.81"
-    kubernetes.io/ingress.class: traefik
 spec:
+  ingressClassName: traefik
   entryPoints:
     - web
     - websecure

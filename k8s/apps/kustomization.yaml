@@ -8,10 +8,11 @@ resources:
   - ./darkroom
   - ./doppelganger
   - ./external-dns
+  - ./coredns
   - ./flux-orchestrator
   - ./flux-system
   - ./image-automation
-  - ./github-oauth
+  - ./oauth2-proxy
   - ./gregtech
   - ./gtnh-dashboard
   - ./homepage
@@ -45,3 +46,4 @@ resources:
   - ./traefik-addons
   - ./filestash
   - ./wireguard
+  - ./network-policies

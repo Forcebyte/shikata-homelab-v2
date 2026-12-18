@@ -50,7 +50,23 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: calibre-web
-          image: linuxserver/calibre-web:latest@sha256:4045c08f77e78e6c7f65ce5326186818af39ee54c9f339f71882920f20a92387 # {"$imagepolicy": "flux-system:calibre-web"}
+          image: linuxserver/calibre-web:latest@sha256:1b7f45f085134ffef3e64213a0a63d4f904919ea5c45bb556be5287ee6fa9134 # {"$imagepolicy": "flux-system:calibre-web"}
+          readinessProbe:
+            httpGet:
+              path: /login
+              port: 8083
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /login
+              port: 8083
+            initialDelaySeconds: 120
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
           imagePullPolicy: Always
           ports:
             - containerPort: 8083 # Default port for Calibre-Web
@@ -130,7 +146,23 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: calibre
-          image: linuxserver/calibre:latest@sha256:bbf2b494238d83b51e947e9588d03e19053cd74aaa933a7db89f96ed42cc2d43 # {"$imagepolicy": "flux-system:calibre"}
+          image: linuxserver/calibre:latest@sha256:c70c417326a95bd2c72454c1c50448887af416b45ecc97145a4d7731b7b22612 # {"$imagepolicy": "flux-system:calibre"}
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 60
+            periodSeconds: 15
+            timeoutSeconds: 10
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 180
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 6
           imagePullPolicy: Always
           ports:
             - containerPort: 8080 # Default port for Calibre
@@ -209,15 +241,29 @@ metadata:
   namespace: qbittorrent
   annotations:
     external-dns.kubernetes.io/target: "140.238.159.81"
-    kubernetes.io/ingress.class: traefik
 spec:
+  ingressClassName: traefik
   entryPoints:
     - web
     - websecure
   routes:
-    # This CANNOT use a middleware, as it will not work with kobo devices to access the content server
+    # Kobo sync and OPDS stay ungated: Kobo devices and OPDS clients
+    # authenticate with their own token/basic auth and cannot do the
+    # GitHub login redirect. (This route previously had no middleware
+    # at all for that reason.)
+    - match: Host(`calibre.forcebyte.org`) && (PathPrefix(`/kobo/`) || PathPrefix(`/opds`))
+      kind: Rule
+      priority: 100
+      services:
+        - name: calibre-web
+          port: 80
+    # Web UI behind the GitHub login gate.
     - match: Host(`calibre.forcebyte.org`)
       kind: Rule
+      priority: 10
+      middlewares:
+        - name: github-oauth
+          namespace: kube-system
       services:
         - name: calibre-web
           port: 80
@@ -230,8 +276,8 @@ metadata:
   namespace: qbittorrent
   annotations:
     external-dns.kubernetes.io/target: calibre-reader.forcebyte.org
-    kubernetes.io/ingress.class: traefik
 spec:
+  ingressClassName: traefik
   entryPoints:
     - web
     - websecure
@@ -255,8 +301,8 @@ metadata:
   namespace: qbittorrent
   annotations:
     external-dns.kubernetes.io/target: calibre-server.forcebyte.org
-    kubernetes.io/ingress.class: traefik
 spec:
+  ingressClassName: traefik
   entryPoints:
     - web
     - websecure

@@ -65,6 +65,9 @@ spec:
               memory: "256Mi"
           securityContext:
             allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
 ---
 
 apiVersion: traefik.io/v1alpha1
@@ -74,8 +77,8 @@ metadata:
   namespace: darkroom
   annotations:
     external-dns.kubernetes.io/target: "140.238.159.81"
-    kubernetes.io/ingress.class: traefik
 spec:
+  ingressClassName: traefik
   entryPoints:
     - web
     - websecure
@@ -84,6 +87,8 @@ spec:
       kind: Rule
       middlewares:
         - name: umami
+          namespace: kube-system
+        - name: github-oauth
           namespace: kube-system
       services:
         - name: darkroom

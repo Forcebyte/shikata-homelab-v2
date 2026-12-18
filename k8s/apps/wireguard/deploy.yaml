@@ -31,7 +31,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: wireguard
-          image: lscr.io/linuxserver/wireguard:latest@sha256:30fcd4e2d5793935e3e3d913e3e874ecee27bc2bf01b2cb824a5cb01e02a1043 # {"$imagepolicy": "flux-system:wireguard"}
+          image: lscr.io/linuxserver/wireguard:latest@sha256:cec2e8d6ea0502079f8f175e5bfe07f4d89511cd036a3536fe2a5e3d117df4cb # {"$imagepolicy": "flux-system:wireguard"}
           imagePullPolicy: Always
           ports:
             - name: wireguard

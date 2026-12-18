@@ -1,0 +1,16 @@
+# k3s CoreDNS imports /etc/coredns/custom/*.override (inside the server
+# block) and *.server (top level) from the optional coredns-custom
+# ConfigMap. It did not exist, so every reload check logged
+# "No files matching import glob pattern" for both patterns
+# (~4 warnings/min). Comment-only files match the globs and change
+# no DNS behaviour; add real overrides here if ever needed.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coredns-custom
+  namespace: kube-system
+data:
+  empty.override: |
+    # intentionally empty, see configmap comment in git
+  empty.server: |
+    # intentionally empty, see configmap comment in git

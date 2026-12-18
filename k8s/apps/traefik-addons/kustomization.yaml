@@ -2,4 +2,6 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - helm-config.yaml
+  - gateway-api-crd-config.yaml
   - bouncer-middleware.yaml
+  - umami-middleware.yaml

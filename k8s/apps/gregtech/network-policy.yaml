@@ -33,7 +33,7 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: gtnh-dashboard
+              kubernetes.io/metadata.name: gregtech
           podSelector:
             matchLabels:
               app: gtnh-dashboard

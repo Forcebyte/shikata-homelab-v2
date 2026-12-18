@@ -48,6 +48,22 @@ spec:
       containers:
         - name: slskd
           image: slskd/slskd:latest@sha256:d0963a3e5b16facd295bf4f2156dad0182f246b1b21a032cae12f5494c694843 # {"$imagepolicy": "flux-system:slskd"}
+          readinessProbe:
+            tcpSocket:
+              port: 5030
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # Generous: share scan at 100m CPU can take many minutes before 5030 listens;
+          # only restart if still not listening ~20m after start.
+          livenessProbe:
+            tcpSocket:
+              port: 5030
+            initialDelaySeconds: 1800
+            periodSeconds: 60
+            timeoutSeconds: 5
+            failureThreshold: 30
           imagePullPolicy: Always
           ports:
             - containerPort: 5030
@@ -69,8 +85,10 @@ spec:
                 optional: true
           resources:
             requests:
+              cpu: "50m"
               memory: "64Mi"
             limits:
+              cpu: "100m"
               memory: "1Gi"
           volumeMounts:
             - name: slskd-downloads
@@ -121,8 +139,8 @@ metadata:
   namespace: qbittorrent
   annotations:
     external-dns.kubernetes.io/target: "140.238.159.81"
-    kubernetes.io/ingress.class: traefik
 spec:
+  ingressClassName: traefik
   entryPoints:
     - web
     - websecure

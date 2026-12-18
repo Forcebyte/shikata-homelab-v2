@@ -40,6 +40,8 @@ spec:
         app: doppelganger
     spec:
       automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 10001
       containers:
         - name: doppelganger
           image: ghcr.io/forcebyte/doppelganger-arm:latest-arm64@sha256:f84fd7da9a142cc7a3b44b038880c721668c7b545f8cf3935475c1eaa436ea44 # {"$imagepolicy": "flux-system:doppelganger"}
@@ -69,6 +71,9 @@ spec:
               memory: "256Mi"
           securityContext:
             allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
       volumes:
         - name: data
           persistentVolumeClaim:

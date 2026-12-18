@@ -37,13 +37,29 @@ spec:
       containers:
         - name: readarr
           image: ghcr.io/pennydreadful/bookshelf:hardcover@sha256:67498dd5ece516867d72ee642abd6c1a66b36a135c8f7da0127109564372beb1 # {"$imagepolicy": "flux-system:readarr"}
+          readinessProbe:
+            httpGet:
+              path: /ping
+              port: 8787
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: 8787
+            initialDelaySeconds: 120
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 9
           ports:
             - containerPort: 8787 # Default port for Readarr
           resources:
             requests:
               memory: "192Mi"
             limits:
-              memory: "192Mi"
+              memory: "384Mi"
           volumeMounts:
             - name: readarr-data
               mountPath: /config # Configuration and database files
@@ -60,6 +76,10 @@ spec:
               value: "1000" # Adjust to match your group ID
             - name: TZ
               value: "Etc/UTC" # Set your timezone
+            - name: DOTNET_gcServer
+              value: "0"
+            - name: DOTNET_GCConserveMemory
+              value: "5"
           securityContext:
             allowPrivilegeEscalation: false
       volumes:
@@ -94,8 +114,8 @@ metadata:
   namespace: qbittorrent
   annotations:
     external-dns.kubernetes.io/target: "140.238.159.81"
-    kubernetes.io/ingress.class: traefik
 spec:
+  ingressClassName: traefik
   entryPoints:
     - web
     - websecure

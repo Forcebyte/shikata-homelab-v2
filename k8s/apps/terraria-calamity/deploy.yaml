@@ -65,7 +65,7 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
       initContainers:
         - name: configure-mods
-          image: alpine:latest
+          image: alpine:3.25
           imagePullPolicy: IfNotPresent
           command:
             - /bin/sh
@@ -163,8 +163,8 @@ metadata:
   annotations:
     external-dns.kubernetes.io/target: terrariacalamity.forcebyte.org
     external-dns.kubernetes.io/cloudflare-proxied: "false"
-    kubernetes.io/ingress.class: traefik
 spec:
+  ingressClassName: traefik
   entryPoints:
     - terrariacalamity
   routes:
