@@ -39,6 +39,10 @@ spec:
           ports:
             - containerPort: 7777 # Terraria server port
           env:
+            - name: HOME
+              value: "/tmp"
+            - name: DOTNET_BUNDLE_EXTRACT_BASE_DIR
+              value: "/tmp/.net"
             - name: TERRARIA_PASSWORD
               valueFrom:
                 secretKeyRef:
@@ -46,7 +50,7 @@ spec:
                   key: password
           args:
             - "-world"
-            - "/root/.local/share/Terraria/Worlds/forcebyte.wld"
+            - "/terraria/worlds/forcebyte.wld"
             - "-autocreate"
             - "3"
             - "-password"
@@ -58,7 +62,7 @@ spec:
           #    cpu: "500m"
           volumeMounts:
             - name: terraria-world
-              mountPath: /root/.local/share/Terraria/Worlds
+              mountPath: /terraria/worlds
           resources:
             limits:
               memory: "1Gi"
