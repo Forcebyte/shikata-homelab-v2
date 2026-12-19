@@ -58,7 +58,7 @@ spec:
             requests:
               memory: "192Mi"
             limits:
-              memory: "192Mi"
+              memory: "384Mi"
           #resources:
           #  limits:
           #    memory: "256Mi"
