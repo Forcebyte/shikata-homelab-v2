@@ -30,6 +30,18 @@ spec:
       securityContext:
         fsGroup: 1000
         fsGroupChangePolicy: OnRootMismatch
+      initContainers:
+        - name: seed-serverlog
+          image: ryshe/terraria:tshock-1.4.5.6-6.1.0@sha256:b1c89f7f359abfe1171db454101853c3812b581eecd0f4eeabb9e9f77da240ef
+          command: ["sh", "-c", "touch /scratch/ServerLog.txt"]
+          volumeMounts:
+            - name: tshock-scratch
+              mountPath: /scratch
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
       containers:
         - name: terraria
           image: ryshe/terraria:tshock-1.4.5.6-6.1.0@sha256:b1c89f7f359abfe1171db454101853c3812b581eecd0f4eeabb9e9f77da240ef # {"$imagepolicy": "flux-system:terraria"}
@@ -67,6 +79,9 @@ spec:
           volumeMounts:
             - name: terraria-world
               mountPath: /terraria/worlds
+            - name: tshock-scratch
+              mountPath: /tshock/ServerLog.txt
+              subPath: ServerLog.txt
           resources:
             limits:
               memory: "1Gi"
@@ -79,6 +94,8 @@ spec:
         - name: terraria-world
           persistentVolumeClaim:
             claimName: terraria-world
+        - name: tshock-scratch
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
