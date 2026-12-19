@@ -67,9 +67,9 @@ spec:
               value: "5"
           resources:
             requests:
-              memory: "128Mi"
+              memory: "192Mi"
             limits:
-              memory: "512Mi"
+              memory: "768Mi"
           volumeMounts:
             - name: lidarr-config
               mountPath: /config

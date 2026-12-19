@@ -104,7 +104,7 @@ spec:
           imagePullPolicy: Always
           resources:
             requests:
-              memory: "256Mi"
+              memory: "192Mi"
             limits:
               memory: "512Mi"
           ports:

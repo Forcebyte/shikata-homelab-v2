@@ -219,7 +219,7 @@ spec:
                   key: umami-key
           resources:
             requests:
-              memory: "192Mi"
+              memory: "128Mi"
             limits:
               memory: "192Mi"
           ports:
