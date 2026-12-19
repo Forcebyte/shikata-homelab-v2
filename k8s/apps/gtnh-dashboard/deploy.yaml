@@ -41,7 +41,7 @@ spec:
               protocol: TCP
           resources:
             requests:
-              memory: "64Mi"
+              memory: "160Mi"
             limits:
               memory: "256Mi"
           volumeMounts:

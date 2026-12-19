@@ -89,9 +89,9 @@ spec:
             type: RuntimeDefault
         resources:
           requests:
-            memory: "128Mi"
+            memory: "192Mi"
           limits:
-            memory: "256Mi"
+            memory: "384Mi"
       terminationGracePeriodSeconds: 120
       volumes:
       - name: postgres-data
