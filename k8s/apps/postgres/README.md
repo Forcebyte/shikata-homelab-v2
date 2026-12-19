@@ -51,8 +51,11 @@ peer rules for the profile and its `//&unconfined` child, defined
 explicitly as `profile unconfined { ... }` inside it). The deployment sets
 `appArmorProfile: {type: Localhost, localhostProfile: k8s-postgres}` and
 the max_parallel_*=0 args from PRs #213/#214 are removed. Verified in a
-test pod Dec 19: parallel query launched 2/2 workers, autovacuum ran,
-zero cancellations. io_method=sync stays (separate test still needed).
+test pod Dec 19, then on prod after PR #230 merged: parallel query
+launched 2/2 workers, autovacuum + autoanalyze ran on a test table
+(dead tuples cleared), zero cancellations. io_method=sync stays
+(separate test still needed). The nightly postgres-vacuum CronJob
+workaround was retired once prod autovacuum was verified.
 
 ### Host management (IMPORTANT: profile lives on the host, not in Flux)
 Source of truth: `apparmor/k8s-postgres.profile` in this directory.
