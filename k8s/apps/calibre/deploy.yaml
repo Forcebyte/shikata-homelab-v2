@@ -72,9 +72,9 @@ spec:
             - containerPort: 8083 # Default port for Calibre-Web
           resources:
             requests:
-              memory: "256Mi"
+              memory: "192Mi"
             limits:
-              memory: "256Mi"
+              memory: "384Mi"
           #resources:
           #  limits:
           #    memory: "1Gi"
@@ -168,9 +168,9 @@ spec:
             - containerPort: 8080 # Default port for Calibre
           resources:
             requests:
-              memory: "384Mi"
+              memory: "320Mi"
             limits:
-              memory: "768Mi"
+              memory: "896Mi"
           volumeMounts:
             - name: calibre-config
               mountPath: /config # Configuration files
