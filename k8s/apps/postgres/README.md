@@ -37,3 +37,34 @@ postgres-vacuum CronJob (vacuum-cronjob.yaml) runs VACUUM ANALYZE on every
 database nightly at 03:15 America/Toronto, between the 02:30/04:00/05:30
 backups. If autovacuum is ever fixed and verified, this CronJob can be
 retired (or kept as a belt-and-braces analyze).
+
+## AppArmor Localhost profile fixes autovacuum/parallel (Dec 19, 2026)
+Root cause proven by A/B test pods: runc runs containers in the
+`//&unconfined` child of the specified AppArmor profile, and containerd's
+generated profile only allows `signal peer=<parent>`, which does not match
+the child label -- so postmaster->worker signals fail EPERM. Unconfined
+fixed it in testing, but PSS baseline forbids Unconfined; Localhost
+profiles are permitted.
+
+Fix: custom profile `k8s-postgres` (containerd template + signal/ptrace
+peer rules for the profile and its `//&unconfined` child, defined
+explicitly as `profile unconfined { ... }` inside it). The deployment sets
+`appArmorProfile: {type: Localhost, localhostProfile: k8s-postgres}` and
+the max_parallel_*=0 args from PRs #213/#214 are removed. Verified in a
+test pod Dec 19: parallel query launched 2/2 workers, autovacuum ran,
+zero cancellations. io_method=sync stays (separate test still needed).
+
+### Host management (IMPORTANT: profile lives on the host, not in Flux)
+Source of truth: `apparmor/k8s-postgres.profile` in this directory.
+Installed on azamilab0 at `/etc/apparmor.d/k8s-postgres` and loaded with
+`apparmor_parser -r`. AppArmor loads /etc/apparmor.d/* at boot, so it
+survives reboots -- but a node rebuild/replacement loses it, and the
+postgres pod will then fail to start (unknown Localhost profile).
+Rebuild step, before/with restoring the cluster:
+
+    sudo cp k8s/apps/postgres/apparmor/k8s-postgres.profile /etc/apparmor.d/k8s-postgres
+    sudo apparmor_parser -r /etc/apparmor.d/k8s-postgres
+    sudo aa-status | grep k8s-postgres   # must show in enforce list
+
+After editing the profile in git, re-copy + re-parse on the host and
+restart the postgres pod to pick it up.
