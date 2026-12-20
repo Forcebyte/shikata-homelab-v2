@@ -37,9 +37,6 @@ spec:
       - name: postgres
         image: postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579 # {"$imagepolicy": "flux-system:postgres"}
         imagePullPolicy: Always
-        args:
-        - -c
-        - io_method=sync
         ports:
         - containerPort: 5432
         env:

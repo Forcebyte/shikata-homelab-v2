@@ -11,11 +11,19 @@ ARM64 box, new connections hang in 'authentication' forever: the backend
 waits on a read buffer from the AIO workers and the wakeup never arrives
 (likely AppArmor/container signal blocking; see Ubuntu bug 2172640 for the
 same symptom on ARM64/k3s). Single-user mode and Postgres 17 work fine.
-Fix: run postgres with '-c io_method=sync' (args in deploy.yaml), which
-disables the AIO workers and uses synchronous I/O. Verified Nov 15: a fresh
-Postgres 18 with io_method=sync accepts connections instantly, while the
-default worker mode hangs. Do NOT remove this unless the underlying
-AppArmor/signal issue is fixed and re-tested.
+Workaround was '-c io_method=sync' in deploy.yaml (PR #166), disabling the
+AIO workers. Verified Nov 15: a fresh Postgres 18 with io_method=sync
+accepted connections instantly, while the default worker mode hung.
+
+Removed Dec 20, 2026: after the AppArmor signal fix below (Dec 19), a
+scratch instance (same image digest as prod, same k8s-postgres Localhost
+profile, own PVC, no io_method arg) passed its own test -- default
+io_method=worker, instant TCP password auth (20/20 rapid connections),
+parallel query 2/2 workers, autovacuum + autoanalyze cleared 100k dead
+tuples, zero cancellations, and auth still instant after a pod restart on
+the existing data directory. That confirms the Nov 15 hang was the same
+signal-delivery bug, masked by sync I/O. If auth hangs ever recur, re-add
+'-c io_method=sync' as the first rollback.
 
 The POSTGRES_PASSWORD lives in the postgres Secret in this namespace,
 created out-of-band (never in git).
@@ -53,8 +61,8 @@ explicitly as `profile unconfined { ... }` inside it). The deployment sets
 the max_parallel_*=0 args from PRs #213/#214 are removed. Verified in a
 test pod Dec 19, then on prod after PR #230 merged: parallel query
 launched 2/2 workers, autovacuum + autoanalyze ran on a test table
-(dead tuples cleared), zero cancellations. io_method=sync stays
-(separate test still needed). The nightly postgres-vacuum CronJob
+(dead tuples cleared), zero cancellations. io_method=sync stayed
+until its own scratch test passed Dec 20 (see above). The nightly postgres-vacuum CronJob
 workaround was retired once prod autovacuum was verified.
 
 ### Host management (IMPORTANT: profile lives on the host, not in Flux)
