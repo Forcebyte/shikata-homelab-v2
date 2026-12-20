@@ -31,7 +31,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: n8n
-          image: n8nio/n8n:latest@sha256:9a233a6b05e1265c17b6969e4e8514529981cb2b9711c8b8e3d5be2b6b44eb03 # {"$imagepolicy": "flux-system:n8n"}
+          image: n8nio/n8n:latest@sha256:e58f2e66fe8f22ddc13445a3eb7bdbb9417e68fb24565fd680b1db87767ede04 # {"$imagepolicy": "flux-system:n8n"}
           imagePullPolicy: Always
           ports:
             - containerPort: 5678

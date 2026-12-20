@@ -19,7 +19,7 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
       containers:
         - name: app
-          image: machines/filestash:latest@sha256:179c3bb8b65fdc78808997ef5f500330b8bb024d0cf15aaecb7a9ecf9db1065b # {"$imagepolicy": "flux-system:filestash"}
+          image: machines/filestash:latest@sha256:d4ee970550106a45522ec1bb9c30d461bd3b41ea8d1f17e458a79bf2f2349fbf # {"$imagepolicy": "flux-system:filestash"}
           env:
             - name: APPLICATION_URL
               value: ""

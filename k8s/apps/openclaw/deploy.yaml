@@ -18,7 +18,7 @@ spec:
         fsGroup: 1000
       initContainers:
         - name: init-config
-          image: ghcr.io/openclaw/openclaw:latest@sha256:83932ec7d86b351263a7670bc2bb15614afbbefcfde7d77dc8189e481ab73e22 # {"$imagepolicy": "flux-system:openclaw"}
+          image: ghcr.io/openclaw/openclaw:latest@sha256:66683153cbaeca24ef0ffcacffd189b4a106747830ef6ee3bf5a7d7a53588dfa # {"$imagepolicy": "flux-system:openclaw"}
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
@@ -65,7 +65,7 @@ spec:
               mountPath: /home/node
               subPath: openclaw-home
         - name: onboarding
-          image: ghcr.io/openclaw/openclaw:latest@sha256:83932ec7d86b351263a7670bc2bb15614afbbefcfde7d77dc8189e481ab73e22 # {"$imagepolicy": "flux-system:openclaw"}
+          image: ghcr.io/openclaw/openclaw:latest@sha256:66683153cbaeca24ef0ffcacffd189b4a106747830ef6ee3bf5a7d7a53588dfa # {"$imagepolicy": "flux-system:openclaw"}
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
@@ -95,7 +95,7 @@ spec:
               subPath: openclaw-home
       containers:
         - name: openclaw
-          image: ghcr.io/openclaw/openclaw:latest@sha256:83932ec7d86b351263a7670bc2bb15614afbbefcfde7d77dc8189e481ab73e22 # {"$imagepolicy": "flux-system:openclaw"}
+          image: ghcr.io/openclaw/openclaw:latest@sha256:66683153cbaeca24ef0ffcacffd189b4a106747830ef6ee3bf5a7d7a53588dfa # {"$imagepolicy": "flux-system:openclaw"}
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 18791

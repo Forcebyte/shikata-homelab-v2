@@ -50,7 +50,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: calibre-web
-          image: linuxserver/calibre-web:latest@sha256:1b7f45f085134ffef3e64213a0a63d4f904919ea5c45bb556be5287ee6fa9134 # {"$imagepolicy": "flux-system:calibre-web"}
+          image: linuxserver/calibre-web:latest@sha256:280408b88e21b7ea835ab8b2840ac042fe82b22dfa06623439dafe1c88ead430 # {"$imagepolicy": "flux-system:calibre-web"}
           readinessProbe:
             httpGet:
               path: /login
@@ -146,7 +146,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: calibre
-          image: linuxserver/calibre:latest@sha256:c70c417326a95bd2c72454c1c50448887af416b45ecc97145a4d7731b7b22612 # {"$imagepolicy": "flux-system:calibre"}
+          image: linuxserver/calibre:latest@sha256:dc3f07af6c3e015b8e7a81355aa03de6c9041cd0d35548d123d454a8f9ac9d7a # {"$imagepolicy": "flux-system:calibre"}
           readinessProbe:
             httpGet:
               path: /
