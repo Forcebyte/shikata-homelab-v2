@@ -4,3 +4,4 @@ resources:
   - configmap.yaml
   - deploy.yaml
   - network-policy.yaml
+  - import-cronjob.yaml
