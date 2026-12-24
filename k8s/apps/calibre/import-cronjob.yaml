@@ -172,33 +172,46 @@ spec:
                           if time.time() > deadline:
                               raise TimeoutError("calibre pod did not terminate")
                           time.sleep(5)
-                      print("calibre GUI down, importing /books", flush=True)
-                      rc = subprocess.run(
-                          ["calibredb", "add", "-r", "/books",
-                           "--library-path", "/config/Calibre Library"]).returncode
-                      print(f"calibredb /books exit {rc}", flush=True)
-                      # Seeding downloads: ebook formats only, best
-                      # format first so duplicates in mobi/azw3 are
-                      # skipped once the epub is in. Source files are
-                      # only read (read-only mount); calibredb copies.
+                      print("calibre GUI down, importing", flush=True)
+                      # calibredb duplicate detection misses books with
+                      # missing author metadata (same 4 seeding titles
+                      # re-added every run), so track seen source
+                      # files by path+size+mtime and only offer new
+                      # ones. State lives on calibre-web-data PVC.
+                      state_path = "/config/calibre-import-state.json"
+                      try:
+                          seen = set(tuple(x) for x in
+                                     json.load(open(state_path)))
+                      except Exception:
+                          seen = set()
+                      print(str(len(seen)) + " source files seen", flush=True)
+                      rc = 0
                       for ext in ("epub", "azw3", "mobi", "pdf",
                                   "lit", "lrf", "pdb"):
                           files = []
-                          for root, dirs, names in os.walk("/downloads"):
-                              for n in names:
-                                  if n.lower().endswith("." + ext):
-                                      files.append(os.path.join(root, n))
-                          if not files:
+                          for base in ("/books", "/downloads"):
+                              for root, dirs, names in os.walk(base):
+                                  for n in names:
+                                      if n.lower().endswith("." + ext):
+                                          files.append(os.path.join(root, n))
+                          fresh = []
+                          for f in sorted(files):
+                              st = os.stat(f)
+                              key = (f, st.st_size, int(st.st_mtime))
+                              if key not in seen:
+                                  fresh.append((key, f))
+                          if not fresh:
+                              print("no new ." + ext + " files", flush=True)
                               continue
-                          print(f"importing {len(files)} .{ext} files",
-                                flush=True)
-                          r = subprocess.run(
-                              ["calibredb", "add"] + sorted(files) +
-                              ["--library-path",
-                               "/config/Calibre Library"]).returncode
-                          print(f"calibredb .{ext} exit {r}", flush=True)
+                          print("importing " + str(len(fresh)) + " new ." + ext, flush=True)
+                          r = subprocess.run(["calibredb", "add"] + [f for _, f in fresh] + ["--library-path", "/config/Calibre Library"]).returncode
+                          print("calibredb ." + ext + " exit " + str(r), flush=True)
                           if r != 0:
                               rc = r
+                          for key, _ in fresh:
+                              seen.add(key)
+                          with open(state_path, "w") as fh:
+                              json.dump(sorted(seen), fh)
                   finally:
                       scale(1)
                   sys.exit(rc)
