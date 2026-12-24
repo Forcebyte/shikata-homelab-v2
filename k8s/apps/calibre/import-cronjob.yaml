@@ -1,4 +1,4 @@
-# Daily Readarr -> Calibre import.
+# Daily Readarr + qBittorrent downloads -> Calibre import.
 #
 # Readarr imports into /books (calibre-library PVC), but Calibre and
 # Calibre-Web serve the library at /config/Calibre Library
@@ -95,7 +95,7 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 0
-      activeDeadlineSeconds: 900
+      activeDeadlineSeconds: 1800
       template:
         metadata:
           labels:
@@ -114,9 +114,9 @@ spec:
               imagePullPolicy: IfNotPresent
               resources:
                 requests:
-                  memory: "256Mi"
+                  memory: "512Mi"
                 limits:
-                  memory: "896Mi"
+                  memory: "2Gi"
               securityContext:
                 allowPrivilegeEscalation: false
                 seccompProfile:
@@ -176,7 +176,29 @@ spec:
                       rc = subprocess.run(
                           ["calibredb", "add", "-r", "/books",
                            "--library-path", "/config/Calibre Library"]).returncode
-                      print(f"calibredb add exit {rc}", flush=True)
+                      print(f"calibredb /books exit {rc}", flush=True)
+                      # Seeding downloads: ebook formats only, best
+                      # format first so duplicates in mobi/azw3 are
+                      # skipped once the epub is in. Source files are
+                      # only read (read-only mount); calibredb copies.
+                      for ext in ("epub", "azw3", "mobi", "pdf",
+                                  "lit", "lrf", "pdb"):
+                          files = []
+                          for root, dirs, names in os.walk("/downloads"):
+                              for n in names:
+                                  if n.lower().endswith("." + ext):
+                                      files.append(os.path.join(root, n))
+                          if not files:
+                              continue
+                          print(f"importing {len(files)} .{ext} files",
+                                flush=True)
+                          r = subprocess.run(
+                              ["calibredb", "add"] + sorted(files) +
+                              ["--library-path",
+                               "/config/Calibre Library"]).returncode
+                          print(f"calibredb .{ext} exit {r}", flush=True)
+                          if r != 0:
+                              rc = r
                   finally:
                       scale(1)
                   sys.exit(rc)
@@ -186,6 +208,9 @@ spec:
                 - name: calibre-library
                   mountPath: /books
                   readOnly: true
+                - name: qbittorrent-downloads
+                  mountPath: /downloads
+                  readOnly: true
           volumes:
             - name: calibre-web-data
               persistentVolumeClaim:
@@ -193,3 +218,6 @@ spec:
             - name: calibre-library
               persistentVolumeClaim:
                 claimName: calibre-library
+            - name: qbittorrent-downloads
+              persistentVolumeClaim:
+                claimName: qbittorrent-downloads
