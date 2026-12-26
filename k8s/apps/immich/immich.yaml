@@ -127,21 +127,6 @@ spec:
   sessionAffinity: None
   type: ClusterIP
 ---
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  annotations:
-    kustomize.toolkit.fluxcd.io/prune: disabled
-  name: immich-upload
-  namespace: immich
-spec:
-  accessModes:
-  - ReadWriteOnce
-  resources:
-    requests:
-      storage: 5Gi
-  storageClassName: local-path
----
 # Photo library on the NFS share (shikatalab0) - keeps bulk media off
 # azamilab0's root disk. The database stays on local-path (Postgres on
 # NFS is unsafe). Requested size is declared, not enforced: the NFS
