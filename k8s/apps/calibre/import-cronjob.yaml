@@ -110,7 +110,7 @@ spec:
             fsGroup: 1000
           containers:
             - name: import
-              image: linuxserver/calibre:latest@sha256:dc3f07af6c3e015b8e7a81355aa03de6c9041cd0d35548d123d454a8f9ac9d7a # {"$imagepolicy": "flux-system:calibre"}
+              image: linuxserver/calibre:latest@sha256:b5fe87a9d43d88f309972ab1a45a963883405ab35913d1d80854aeeb210e41a6 # {"$imagepolicy": "flux-system:calibre"}
               imagePullPolicy: IfNotPresent
               resources:
                 requests:
