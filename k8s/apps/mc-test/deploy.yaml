@@ -17,8 +17,7 @@ metadata:
   name: mc-test
   namespace: mc-test
 spec:
-  # Parked at 0 until the 2023 vanilla world is copied into the PVC.
-  replicas: 0
+  replicas: 1
   selector:
     matchLabels:
       app: mc-test
