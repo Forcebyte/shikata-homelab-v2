@@ -81,3 +81,23 @@ spec:
       port: 25565
       targetPort: 25565
   type: ClusterIP
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRouteTCP
+metadata:
+  name: minecraft
+  namespace: minecraft
+  annotations:
+    external-dns.kubernetes.io/target: minecraft.forcebyte.org
+    external-dns.kubernetes.io/cloudflare-proxied: "false"
+spec:
+  ingressClassName: traefik
+  entryPoints:
+    - minecraft
+  routes:
+    - match: HostSNI(`*`)
+      middlewares:
+        - name: canada-only
+      services:
+        - name: minecraft
+          port: 25565
