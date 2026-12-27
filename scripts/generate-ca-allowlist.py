@@ -23,7 +23,7 @@ V4_URL = "https://www.ipdeny.com/ipblocks/data/aggregated/ca-aggregated.zone"
 V6_URL = "https://www.ipdeny.com/ipv6/ipaddresses/aggregated/ca-aggregated.zone"
 
 # App dir == namespace for every game app.
-APPS = ["gregtech", "minecraft", "minecraft-ftb", "mc-test", "terraria", "terraria-calamity", "rcon"]
+APPS = ["gregtech", "minecraft", "minecraft-ftb", "terraria", "terraria-calamity", "rcon"]
 
 # Infrastructure exceptions, emitted first.
 EXTRA = [

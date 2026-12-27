@@ -19,7 +19,6 @@ resources:
   - ./hytale
   - ./minecraft
   - ./minecraft-ftb
-  - ./mc-test
   - ./n8n
   - ./notifications
   - ./openwebui
