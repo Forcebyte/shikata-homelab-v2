@@ -97,6 +97,9 @@ spec:
           mountPath: /mnt/oci-bucket
         - name: b2-2
           mountPath: /mnt/b2-2
+        - name: immich-nfs
+          mountPath: /mnt/immich-nfs
+          readOnly: true
         - name: k3s-server
           mountPath: /host-k3s/server
           readOnly: true
@@ -131,6 +134,11 @@ spec:
         hostPath:
           path: /mnt/b2-2
           type: Directory
+      - name: immich-nfs
+        nfs:
+          server: 10.0.1.233
+          path: /srv/nfs/k8s/pvc-d714a512-c439-4bfe-b76b-00563fa4b7f0
+          readOnly: true
       - name: k3s-server
         hostPath:
           path: /var/lib/rancher/k3s/server
