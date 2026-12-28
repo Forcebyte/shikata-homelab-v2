@@ -60,3 +60,15 @@ dashboard reads it from the live Deployment via the Kubernetes API.
 
 Requests 64Mi, limits 128Mi, no CPU request/limit. Memory is tight on this
 node (it hung on Nov 14), so keep it small.
+
+## Go rewrite (Dec 27, 2026)
+
+The dashboard was rewritten in Go (stdlib only, src/) replicating the
+Python app exactly: same endpoints (/, /api/status, /api/veins, /healthz),
+same HTML, same state.json format (history/events now also reloaded on
+restart). Image is a scratch image with a static ARM64 binary, built
+locally and imported into k3s containerd as gtnh-dashboard:go-v1
+(imagePullPolicy: Never, no registry). Node rebuild loses the image:
+rebuild from src/ (Dockerfile or build-image.sh), package as docker-save
+tar, sudo k3s ctr images import. Python version remains in
+configmap.yaml (not in kustomization) for revert.
