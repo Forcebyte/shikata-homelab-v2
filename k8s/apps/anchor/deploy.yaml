@@ -76,11 +76,8 @@ spec:
                 secretKeyRef:
                   name: anchor-secrets
                   key: OIDC_CLIENT_ID
-            - name: OIDC_CLIENT_SECRET
-              valueFrom:
-                secretKeyRef:
-                  name: anchor-secrets
-                  key: OIDC_CLIENT_SECRET
+            # No OIDC_CLIENT_SECRET: Pocket ID client is public+PKCE so the
+            # mobile app (which exchanges the code itself) can sign in.
             - name: DISABLE_INTERNAL_AUTH
               value: "false"
           readinessProbe:
