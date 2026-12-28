@@ -128,11 +128,15 @@ stays host, not hostssl: plain connections still work as a fallback for
 unknown clients, so TLS is client-opt-in, not enforced server-side.
 
 Client sslmode settings: rreading-glasses PGSSLMODE=require (git),
-Anchor PGSSLMODE=require (git), Pocket ID sslmode=require in the
+Anchor PGSSLMODE=no-verify (git; Node/pg require verifies and rejects
+the self-signed cert -- broke Anchor Dec 28, no-verify is encrypted but
+unverified), Pocket ID sslmode=require in the
 DB_CONNECTION_STRING in pocket-id-secrets (in-cluster Secret, edited
-Dec 28), Umami sslmode=require appended to DATABASE_URL in
+Dec 28), Umami sslmode=no-verify in DATABASE_URL in
 umami-secrets (in-cluster Secret, edited Dec 28 while parked at 0
-replicas -- untested until Umami is unparked; check pg_stat_ssl then).
+replicas; Umami is also
+Node/Prisma and would hit the same self-signed rejection as Anchor --
+untested until Umami is unparked; check pg_stat_ssl then).
 
 Logging: log_connections=on, log_disconnections=on and
 log_statement=ddl are set via container args in deploy.yaml. pgAudit
