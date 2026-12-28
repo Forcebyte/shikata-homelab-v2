@@ -47,8 +47,12 @@ spec:
                 secretKeyRef:
                   name: pocket-id-secrets
                   key: ENCRYPTION_KEY
-            # STATIC_API_KEY was used once to provision OIDC clients,
-            # then removed (root-equivalent). Re-add temporarily if needed.
+            # TEMPORARY (Dec 28, 2026): provision CWA OIDC client, then remove.
+            - name: STATIC_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: pocket-id-secrets
+                  key: STATIC_API_KEY
             - name: DB_CONNECTION_STRING
               valueFrom:
                 secretKeyRef:
