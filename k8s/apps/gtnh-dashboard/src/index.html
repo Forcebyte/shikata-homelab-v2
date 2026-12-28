@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GTNH Server Dashboard</title>
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#111827;color:#e5e7eb;margin:0;padding:24px}
+h1{font-size:22px;margin:0 0 4px}
+h2.section{font-size:16px;margin:28px 0 10px}
+.sub{color:#9ca3af;font-size:13px;margin-bottom:20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;max-width:1000px}
+.card{background:#1f2937;border-radius:10px;padding:16px}
+.card h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#9ca3af;margin:0 0 8px}
+.big{font-size:28px;font-weight:700}
+.small{font-size:13px;color:#9ca3af}
+.ok{color:#34d399}.bad{color:#f87171}.warn{color:#fbbf24}
+canvas.chart{width:100%;max-width:1000px;background:#1f2937;border-radius:10px;margin-top:12px}
+table{width:100%;border-collapse:collapse;max-width:1000px;background:#1f2937;border-radius:10px;overflow:hidden}
+th,td{padding:7px 10px;border-bottom:1px solid #374151;font-size:14px;text-align:left}
+th{color:#9ca3af;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+td.num,th.num{text-align:right}
+.bar{background:#374151;border-radius:6px;height:10px;min-width:120px}
+.bar>div{background:#34d399;border-radius:6px;height:10px}
+.feed{max-width:1000px;background:#1f2937;border-radius:10px;padding:8px 16px}
+.feed div{padding:5px 0;border-bottom:1px solid #374151;font-size:14px}
+.feed div:last-child{border-bottom:none}
+.feed .when{color:#9ca3af;font-size:12px;margin-right:8px}
+.tag{font-size:11px;border-radius:4px;padding:1px 6px;margin-right:8px;background:#374151;color:#d1d5db}
+.tag.join{background:#065f46}.tag.leave{background:#7f1d1d}.tag.chat{background:#1e3a8a}
+.tag.death{background:#581c87}.tag.achievement{background:#713f12}
+.dimbtns{margin-bottom:8px}
+.dimbtns button{background:#1f2937;color:#e5e7eb;border:1px solid #374151;border-radius:6px;padding:5px 12px;margin-right:6px;cursor:pointer;font-size:13px}
+.dimbtns button.active{background:#065f46;border-color:#065f46}
+#map{width:100%;max-width:1000px;background:#0b1220;border-radius:10px}
+.meta{max-width:1000px}
+.meta td:first-child{color:#9ca3af;width:180px}
+img.head{width:22px;height:22px;vertical-align:-6px;margin-right:7px;border-radius:3px;image-rendering:pixelated}
+.chapters{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:6px 18px;max-width:1000px;background:#1f2937;border-radius:10px;padding:14px 16px}
+.chapters .row{display:flex;align-items:center;gap:10px;font-size:13px}
+.chapters .nm{flex:0 0 150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chapters .bar{flex:1}
+.chapters .ct{flex:0 0 74px;text-align:right;color:#9ca3af}
+</style>
+</head>
+<body>
+<h1>GTNH Server Dashboard</h1>
+<div class="sub" id="subtitle">Loading&hellip;</div>
+<div class="grid">
+  <div class="card"><h2>Status</h2><div class="big" id="status">&mdash;</div><div class="small" id="session"></div><div class="small" id="gametime"></div><div class="small" id="restart"></div></div>
+  <div class="card"><h2>Players</h2><div class="big" id="players">&mdash;</div><div class="small" id="names"></div></div>
+  <div class="card"><h2>TPS (overall)</h2><div class="big" id="tps">&mdash;</div><div class="small" id="tick"></div><div class="small" id="tickstats"></div></div>
+  <div class="card"><h2>Overworld (Dim 0)</h2><div class="big" id="tps0">&mdash;</div><div class="small" id="tick0"></div></div>
+  <div class="card"><h2>Pod memory</h2><div class="big" id="mem">&mdash;</div><div class="small" id="cpu"></div></div>
+  <div class="card"><h2>Uptime</h2><div class="big" id="uptime">&mdash;</div><div class="small" id="uptime-sub"></div></div>
+</div>
+<canvas id="chart" class="chart" height="140"></canvas>
+
+<h2 class="section">Dimensions by tick time</h2>
+<table><thead><tr><th>Dimension</th><th class="num">Tick (ms)</th><th class="num">TPS</th></tr></thead>
+<tbody id="dims"><tr><td colspan="3">Loading&hellip;</td></tr></tbody></table>
+
+<h2 class="section">Quest progress</h2>
+<div class="sub" id="quest-sub"></div>
+<table><thead><tr><th>Player</th><th>Progress</th><th class="num">Quests</th><th>Current chapter</th></tr></thead>
+<tbody id="quests"><tr><td colspan="4">Loading&hellip;</td></tr></tbody></table>
+<div class="feed" id="recent-quests" style="margin-top:12px"></div>
+<h2 class="section">Quest race</h2>
+<canvas id="race" class="chart" height="180"></canvas>
+<h2 class="section">Next available quests</h2>
+<div class="sub">Prerequisites met, not yet completed (party progress)</div>
+<div class="feed" id="next-quests"><div>Loading&hellip;</div></div>
+<h2 class="section">Chapter breakdown</h2>
+<div class="chapters" id="chapters"><div>Loading&hellip;</div></div>
+
+<h2 class="section">Player stats</h2>
+<table><thead><tr><th>Player</th><th class="num">Playtime</th><th class="num">Deaths</th><th class="num">Mob kills</th><th class="num">Sessions</th><th class="num">XP level</th><th>Location</th></tr></thead>
+<tbody id="playerstats"><tr><td colspan="7">Loading&hellip;</td></tr></tbody></table>
+
+<h2 class="section">Position map</h2>
+<div class="dimbtns" id="dimbtns"></div>
+<canvas id="map" height="420"></canvas>
+<div class="small" id="map-note" style="margin-top:6px"></div>
+
+<h2 class="section">Ore vein finder</h2>
+<div class="sub" id="vein-sub">VisualProspecting data; distance from base</div>
+<div style="margin-bottom:8px">
+  <input id="vein-q" type="search" placeholder="Search veins, e.g. cassiterite" style="background:#1f2937;color:#e5e7eb;border:1px solid #374151;border-radius:6px;padding:7px 10px;font-size:14px;width:280px">
+  <select id="vein-dim" style="background:#1f2937;color:#e5e7eb;border:1px solid #374151;border-radius:6px;padding:7px 10px;font-size:14px">
+    <option value="0">Overworld</option>
+    <option value="28">Moon</option>
+    <option value="-1">Nether</option>
+    <option value="7">Twilight Forest</option>
+    <option value="1">The End</option>
+    <option value="64">Dim 64</option>
+    <option value="">All dimensions</option>
+  </select>
+</div>
+<table><thead><tr><th>Vein</th><th>Dimension</th><th class="num">X</th><th class="num">Z</th><th class="num">Distance</th><th>Direction</th></tr></thead>
+<tbody id="veins"><tr><td colspan="6">Loading&hellip;</td></tr></tbody></table>
+
+<h2 class="section">Busy hours (last 7 days, Toronto time)</h2>
+<canvas id="heatmap" class="chart" height="170"></canvas>
+<div class="small">Average players online by hour; darker = quieter. History persists across dashboard restarts.</div>
+
+<h2 class="section">Activity</h2>
+<div class="feed" id="activity"><div>Loading&hellip;</div></div>
+
+<h2 class="section">Server</h2>
+<table class="meta">
+  <tr><td>Version</td><td id="version">&mdash;</td></tr>
+  <tr><td>MOTD</td><td id="motd">&mdash;</td></tr>
+  <tr><td>View distance</td><td id="vd">&mdash;</td></tr>
+  <tr><td>World size</td><td id="worldsize">&mdash;</td></tr>
+  <tr><td>Last backup</td><td id="backup">&mdash;</td></tr>
+  <tr><td>Last poll</td><td id="poll">&mdash;</td></tr>
+  <tr><td>Last error</td><td id="err">&mdash;</td></tr>
+</table>
+<script>
+var DIM_NAMES={0:"Overworld","-1":"Nether",1:"The End",7:"Twilight Forest",28:"Moon",29:"Mars",30:"Asteroids"};
+function dimName(id){ return DIM_NAMES[id] || ("Dim "+id); }
+function head(uuid){ return uuid ? '<img class="head" alt="" loading="lazy" onerror="this.remove()" src="https://crafatar.com/avatars/'+uuid+'?size=44&overlay">' : ""; }
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+function fmtTime(ts){ if(!ts) return "—"; return new Date(ts*1000).toLocaleString(); }
+function ago(ts){ if(!ts) return ""; var s=Math.floor(Date.now()/1000-ts); if(s<60) return s+"s ago"; if(s<3600) return Math.floor(s/60)+"m ago"; if(s<86400) return Math.floor(s/3600)+"h ago"; return Math.floor(s/86400)+"d ago"; }
+function nextRestart(){
+  // Next 03:30 in America/Toronto, computed via Intl parts.
+  var now=new Date();
+  for(var add=0; add<3; add++){
+    var probe=new Date(now.getTime()+add*86400000);
+    var parts=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Toronto",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(probe);
+    var y,m,d; parts.forEach(function(p){ if(p.type==="year")y=p.value; if(p.type==="month")m=p.value; if(p.type==="day")d=p.value; });
+    // Toronto offset at that date: compare UTC vs Toronto wall clock.
+    var guess=Date.UTC(+y,+m-1,+d,3,30,0);
+    var tor=new Date(new Date(guess).toLocaleString("en-US",{timeZone:"America/Toronto"}));
+    var utc=new Date(new Date(guess).toLocaleString("en-US",{timeZone:"UTC"}));
+    var target=guess+(utc-tor);
+    if(target>now.getTime()) return target;
+  }
+  return null;
+}
+function drawChart(history){
+  var c=document.getElementById("chart"), ctx=c.getContext("2d");
+  var W=c.width=c.offsetWidth, H=c.height=140; ctx.clearRect(0,0,W,H);
+  if(!history || history.length<2) return;
+  ctx.strokeStyle="#374151"; ctx.beginPath(); ctx.moveTo(0,H-20); ctx.lineTo(W,H-20); ctx.stroke();
+  function line(key,color,max){
+    ctx.strokeStyle=color; ctx.lineWidth=2; ctx.beginPath();
+    var started=false;
+    history.forEach(function(s,i){
+      var x=i/(history.length-1)*W, v=s[key];
+      if(v==null){ started=false; return; }
+      var y=H-20-(v/max)*(H-40);
+      if(!started){ ctx.moveTo(x,y); started=true; } else ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+  }
+  line("tps","#34d399",20);
+  line("players","#60a5fa",20);
+  ctx.fillStyle="#9ca3af"; ctx.font="11px sans-serif";
+  ctx.fillText("TPS (green, /20) and players (blue, /20)",8,14);
+}
+var mapDim=null, lastPlayers=[], onlineNames=[], spawnPos=null;
+var MARKERS=[
+  {dim:0, x:140, z:140, label:"Overworld base", anchor:true},
+  {dim:28, x:0, z:0, label:"Moon base (approx)", anchor:true}
+];
+function drawMap(){
+  var c=document.getElementById("map"), ctx=c.getContext("2d");
+  var W=c.width=c.offsetWidth, H=c.height=420; ctx.clearRect(0,0,W,H);
+  var pts=lastPlayers.filter(function(p){ return p.pos && p.dimension===mapDim; });
+  var markers=MARKERS.filter(function(m){ return m.dim===mapDim; });
+  if(mapDim===0 && spawnPos) markers=markers.concat([{x:spawnPos[0], z:spawnPos[2], label:"Spawn"}]);
+  document.getElementById("map-note").textContent = pts.length
+    ? "Last known positions in "+dimName(mapDim)+" (from playerdata; online players update on autosave). Grid = 500 blocks. Squares = Admin Anchor 3×3 coverage (approx)."
+    : "No saved player positions in "+dimName(mapDim)+".";
+  if(!pts.length && !markers.length) return;
+  var xs=pts.map(function(p){return p.pos[0];}).concat([0]).concat(markers.map(function(m){return m.x;}));
+  var zs=pts.map(function(p){return p.pos[2];}).concat([0]).concat(markers.map(function(m){return m.z;}));
+  var minX=Math.min.apply(null,xs), maxX=Math.max.apply(null,xs);
+  var minZ=Math.min.apply(null,zs), maxZ=Math.max.apply(null,zs);
+  var pad=300; minX-=pad; maxX+=pad; minZ-=pad; maxZ+=pad;
+  var scale=Math.min(W/(maxX-minX), H/(maxZ-minZ));
+  function X(x){ return (x-minX)*scale + (W-(maxX-minX)*scale)/2; }
+  function Y(z){ return (z-minZ)*scale + (H-(maxZ-minZ)*scale)/2; }
+  ctx.strokeStyle="#1f2937"; ctx.lineWidth=1; ctx.fillStyle="#4b5563"; ctx.font="10px sans-serif";
+  for(var gx=Math.ceil(minX/500)*500; gx<=maxX; gx+=500){
+    ctx.beginPath(); ctx.moveTo(X(gx),0); ctx.lineTo(X(gx),H); ctx.stroke();
+    ctx.fillText(gx, X(gx)+3, 12);
+  }
+  for(var gz=Math.ceil(minZ/500)*500; gz<=maxZ; gz+=500){
+    ctx.beginPath(); ctx.moveTo(0,Y(gz)); ctx.lineTo(W,Y(gz)); ctx.stroke();
+    ctx.fillText(gz, 4, Y(gz)-3);
+  }
+  // origin crosshair
+  ctx.strokeStyle="#374151";
+  ctx.beginPath(); ctx.moveTo(X(0)-8,Y(0)); ctx.lineTo(X(0)+8,Y(0));
+  ctx.moveTo(X(0),Y(0)-8); ctx.lineTo(X(0),Y(0)+8); ctx.stroke();
+  markers.forEach(function(m){
+    var x=X(m.x), y=Y(m.z);
+    if(m.anchor){
+      var half=24*scale;
+      ctx.strokeStyle="#fbbf24"; ctx.setLineDash([4,4]);
+      ctx.strokeRect(x-half, y-half, half*2, half*2);
+      ctx.setLineDash([]);
+    }
+    ctx.fillStyle="#fbbf24";
+    ctx.beginPath();
+    ctx.moveTo(x,y-7); ctx.lineTo(x+6,y); ctx.lineTo(x,y+7); ctx.lineTo(x-6,y);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle="#fde68a"; ctx.font="12px sans-serif";
+    ctx.fillText(m.label, x+9, y+4);
+  });
+  var colors=["#34d399","#60a5fa","#fbbf24","#f87171","#a78bfa","#f472b6"];
+  pts.forEach(function(p,i){
+    var x=X(p.pos[0]), y=Y(p.pos[2]);
+    var online=onlineNames.indexOf(p.name)>=0;
+    ctx.fillStyle=colors[i%colors.length];
+    ctx.globalAlpha=online?1:0.45;
+    ctx.beginPath(); ctx.arc(x,y,online?6:5,0,Math.PI*2); ctx.fill();
+    ctx.globalAlpha=1;
+    ctx.fillStyle="#e5e7eb"; ctx.font="12px sans-serif";
+    ctx.fillText(p.name+(online?"":" (offline)"), x+9, y+4);
+    ctx.fillStyle="#9ca3af"; ctx.font="11px sans-serif";
+    ctx.fillText(Math.round(p.pos[0])+", "+Math.round(p.pos[1])+", "+Math.round(p.pos[2]), x+9, y+18);
+  });
+}
+function renderMapButtons(){
+  var dims=[];
+  lastPlayers.forEach(function(p){ if(p.pos && dims.indexOf(p.dimension)<0) dims.push(p.dimension); });
+  MARKERS.forEach(function(m){ if(dims.indexOf(m.dim)<0) dims.push(m.dim); });
+  dims.sort(function(a,b){return a-b;});
+  if(mapDim===null || dims.indexOf(mapDim)<0) mapDim=dims.indexOf(0)>=0?0:dims[0];
+  var html="";
+  dims.forEach(function(d){
+    html+='<button data-dim="'+d+'" class="'+(d===mapDim?"active":"")+'">'+esc(dimName(d))+"</button>";
+  });
+  var el=document.getElementById("dimbtns");
+  el.innerHTML=html;
+  Array.prototype.forEach.call(el.querySelectorAll("button"),function(b){
+    b.onclick=function(){ mapDim=+b.getAttribute("data-dim"); renderMapButtons(); drawMap(); };
+  });
+}
+function drawRace(race){
+  var c=document.getElementById("race"), ctx=c.getContext("2d");
+  var W=c.width=c.offsetWidth, H=c.height=180; ctx.clearRect(0,0,W,H);
+  if(!race || !race.length) return;
+  var t0=Infinity, t1=0, ymax=0;
+  race.forEach(function(s){ s.points.forEach(function(pt){
+    t0=Math.min(t0,pt[0]); t1=Math.max(t1,pt[0]); ymax=Math.max(ymax,pt[1]); }); });
+  if(t1<=t0 || !ymax) return;
+  var colors=["#34d399","#60a5fa","#fbbf24","#f87171","#a78bfa","#f472b6"];
+  ctx.strokeStyle="#374151"; ctx.beginPath(); ctx.moveTo(44,H-22); ctx.lineTo(W-8,H-22); ctx.stroke();
+  ctx.fillStyle="#9ca3af"; ctx.font="11px sans-serif";
+  ctx.fillText(ymax+" quests", 2, 14);
+  ctx.fillText(new Date(t0*1000).toLocaleDateString(), 44, H-6);
+  var endLabel=new Date(t1*1000).toLocaleDateString();
+  ctx.fillText(endLabel, W-8-ctx.measureText(endLabel).width, H-6);
+  race.forEach(function(s,i){
+    ctx.strokeStyle=colors[i%colors.length]; ctx.lineWidth=2; ctx.beginPath();
+    s.points.forEach(function(pt,j){
+      var x=44+(pt[0]-t0)/(t1-t0)*(W-52);
+      var y=H-22-(pt[1]/ymax)*(H-44);
+      if(j===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+    ctx.fillStyle=colors[i%colors.length];
+    ctx.fillText(s.name, 50+i*130, 14);
+  });
+}
+function drawHeatmap(hourly){
+  var c=document.getElementById("heatmap"), ctx=c.getContext("2d");
+  var W=c.width=c.offsetWidth, H=c.height=170; ctx.clearRect(0,0,W,H);
+  if(!hourly || !hourly.length) return;
+  var grid={}, maxAvg=0.1;
+  var fmt=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Toronto",weekday:"short",hour:"numeric",hour12:false});
+  hourly.forEach(function(b){
+    var parts=fmt.formatToParts(new Date(b.t*1000));
+    var wd="", hr=0;
+    parts.forEach(function(p){ if(p.type==="weekday") wd=p.value; if(p.type==="hour") hr=+p.value%24; });
+    var key=wd+"-"+hr;
+    if(!grid[key]) grid[key]={sum:0,n:0};
+    grid[key].sum+=b.players_avg; grid[key].n+=1;
+    maxAvg=Math.max(maxAvg, grid[key].sum/grid[key].n);
+  });
+  var days=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+  var x0=38, y0=16, cw=(W-x0-8)/24, ch=(H-y0-18)/7;
+  ctx.font="11px sans-serif";
+  days.forEach(function(d,r){
+    ctx.fillStyle="#9ca3af"; ctx.fillText(d, 4, y0+r*ch+ch*0.68);
+    for(var h=0;h<24;h++){
+      var cell=grid[d+"-"+h];
+      var v=cell?cell.sum/cell.n:0;
+      var a=maxAvg?Math.min(1,v/maxAvg):0;
+      ctx.fillStyle="rgba(52,211,153,"+(0.06+0.94*a)+")";
+      ctx.fillRect(x0+h*cw+1, y0+r*ch+1, cw-2, ch-2);
+    }
+  });
+  ctx.fillStyle="#9ca3af";
+  [0,6,12,18].forEach(function(h){ ctx.fillText(h+":00", x0+h*cw, H-4); });
+}
+var veinTimer=null;
+async function searchVeins(){
+  var q=document.getElementById("vein-q").value;
+  var dim=document.getElementById("vein-dim").value;
+  var base=dim==="28"?{x:0,z:0}:{x:140,z:140};
+  var url="/api/veins?q="+encodeURIComponent(q)+"&x="+base.x+"&z="+base.z+(dim!==""?"&dim="+dim:"");
+  try{
+    var r=await fetch(url); var d=await r.json();
+    document.getElementById("vein-sub").textContent=d.total.toLocaleString()+" veins scanned; showing nearest "+d.veins.length+" matches";
+    var dirs=["N","NE","E","SE","S","SW","W","NW"];
+    var html="";
+    d.veins.forEach(function(v){
+      var ang=Math.atan2(v.x-base.x, -(v.z-base.z));
+      var dir=dirs[Math.round(((ang*180/Math.PI)+360)%360/45)%8];
+      var name=v.type.replace(/^ore\\.mix\\./,"").replace(/([a-z])([A-Z])/g,"$1 $2");
+      html+="<tr><td>"+esc(name)+(v.depleted?" <span class='small'>(depleted)</span>":"")+"</td><td>"+esc(dimName(v.dim))+"</td><td class='num'>"+v.x+"</td><td class='num'>"+v.z+"</td><td class='num'>"+v.dist.toLocaleString()+"</td><td>"+dir+"</td></tr>";
+    });
+    document.getElementById("veins").innerHTML=html||"<tr><td colspan='6'>No matching veins</td></tr>";
+  }catch(e){}
+}
+document.getElementById("vein-q").addEventListener("input",function(){
+  clearTimeout(veinTimer); veinTimer=setTimeout(searchVeins,250);
+});
+document.getElementById("vein-dim").addEventListener("change",searchVeins);
+async function refresh(){
+  try{
+    var r=await fetch("/api/status"); var d=await r.json();
+    onlineNames=d.player_names||[];
+    document.getElementById("subtitle").textContent = d.online ? "Server is up" : "Server is DOWN — showing last known values";
+    var st=document.getElementById("status");
+    st.textContent = d.online ? "Online" : "Offline";
+    st.className = "big " + (d.online ? "ok" : "bad");
+    document.getElementById("session").textContent = d.online && d.session_start ? "Up since " + fmtTime(d.session_start) : (d.last_up ? "Last seen up " + ago(d.last_up) : "");
+    var nr=nextRestart();
+    document.getElementById("restart").textContent = nr ? "Nightly restart " + new Date(nr).toLocaleString([], {hour:"numeric",minute:"2-digit"}) + " (" + ago(nr/1000).replace(" ago","") + " from now)" : "";
+    document.getElementById("players").textContent = d.players_online + " / " + d.players_max;
+    document.getElementById("names").textContent = onlineNames.length ? onlineNames.join(", ") : "No players online";
+    document.getElementById("tps").textContent = d.tps_overall==null ? "—" : d.tps_overall.toFixed(2);
+    document.getElementById("tick").textContent = d.tick_ms_overall==null ? "" : "Mean tick " + d.tick_ms_overall.toFixed(2) + " ms";
+    document.getElementById("tickstats").textContent = d.tick_stats ? "24h tick avg " + d.tick_stats.avg + " ms · p95 " + d.tick_stats.p95 + " · max " + d.tick_stats.max : "";
+    document.getElementById("tps0").textContent = d.tps_dim0==null ? "—" : d.tps_dim0.toFixed(2);
+    document.getElementById("tick0").textContent = d.tick_ms_dim0==null ? "" : "Mean tick " + d.tick_ms_dim0.toFixed(2) + " ms";
+    document.getElementById("mem").textContent = d.pod_mem_mib==null ? "—" : d.pod_mem_mib + " MiB";
+    document.getElementById("cpu").textContent = d.pod_cpu_m==null ? "" : "CPU " + d.pod_cpu_m + "m";
+    document.getElementById("uptime").textContent = d.uptime_pct==null ? "—" : d.uptime_pct + "%";
+    document.getElementById("uptime-sub").textContent = "Since dashboard started";
+    var w0=d.world||{};
+    document.getElementById("gametime").textContent = w0.game ? ("In-game day "+w0.game.day+", "+w0.game.time+(w0.game.thundering?" · thunderstorm":w0.game.raining?" · raining":"")) : "";
+    document.getElementById("worldsize").textContent = w0.backups ? (w0.backups.world_mb.toLocaleString()+" MB") : "—";
+    document.getElementById("backup").textContent = w0.backups && w0.backups.latest_t ? (fmtTime(w0.backups.latest_t)+" ("+ago(w0.backups.latest_t)+", "+w0.backups.latest_mb+" MB, "+w0.backups.count+" kept)") : "—";
+    document.getElementById("version").textContent = d.version || "—";
+    document.getElementById("motd").textContent = d.motd || "—";
+    document.getElementById("vd").textContent = d.view_distance==null ? "—" : d.view_distance;
+    document.getElementById("poll").textContent = d.last_poll ? fmtTime(d.last_poll) + " (" + ago(d.last_poll) + ")" : "—";
+    document.getElementById("err").textContent = d.last_error || "none";
+    drawChart(d.history);
+    // Dimensions
+    var dimsHtml="";
+    (d.dims||[]).forEach(function(dim){
+      var cls=dim.tick_ms>40?"bad":(dim.tick_ms>25?"warn":"");
+      dimsHtml+="<tr><td>"+esc(dim.name)+" <span class='small'>("+dim.id+")</span></td><td class='num "+cls+"'>"+dim.tick_ms.toFixed(2)+"</td><td class='num'>"+dim.tps.toFixed(2)+"</td></tr>";
+    });
+    document.getElementById("dims").innerHTML=dimsHtml||"<tr><td colspan='3'>No dimension data yet</td></tr>";
+    // Quests
+    var w=d.world||{};
+    document.getElementById("quest-sub").textContent = w.available ? (w.quests_total.toLocaleString()+" quests in the book") : "World data unavailable";
+    var qHtml="";
+    (w.leaderboard||[]).forEach(function(p){
+      qHtml+="<tr><td>"+head(p.uuid)+esc(p.name)+(onlineNames.indexOf(p.name)>=0?" <span class='ok'>●</span>":"")+"</td>"
+        +"<td><div class='bar'><div style='width:"+Math.min(100,p.pct||0)+"%'></div></div></td>"
+        +"<td class='num'>"+p.completed.toLocaleString()+" ("+(p.pct==null?"—":p.pct+"%")+")</td>"
+        +"<td>"+esc(p.chapter||"—")+"</td></tr>";
+    });
+    document.getElementById("quests").innerHTML=qHtml||"<tr><td colspan='4'>No quest data yet</td></tr>";
+    var rq="";
+    (w.recent||[]).forEach(function(r){
+      rq+="<div><span class='when'>"+ago(r.t)+"</span><strong>"+esc(r.player)+"</strong> completed <em>"+esc(r.quest)+"</em></div>";
+    });
+    document.getElementById("recent-quests").innerHTML=rq||"<div>No completions recorded yet</div>";
+    var nq="";
+    (w.next_quests||[]).forEach(function(g){
+      nq+="<div><strong>"+esc(g.chapter)+"</strong> <span class='small'>("+g.count+" available)</span><br><span class='small'>"+g.quests.map(esc).join(" · ")+(g.count>g.quests.length?" · …":"")+"</span></div>";
+    });
+    document.getElementById("next-quests").innerHTML=nq||"<div>Nothing available — prerequisites outstanding everywhere</div>";
+    var ch="";
+    (w.chapters||[]).forEach(function(c){
+      ch+="<div class='row'><span class='nm' title='"+esc(c.name)+"'>"+esc(c.name)+"</span><span class='bar'><div style='width:"+Math.min(100,c.pct||0)+"%'></div></span><span class='ct'>"+c.done+"/"+c.total+"</span></div>";
+    });
+    document.getElementById("chapters").innerHTML=ch||"<div>No chapter data yet</div>";
+    // Player stats
+    lastPlayers=w.players||[];
+    spawnPos=(w.game&&w.game.spawn)?w.game.spawn:null;
+    var psHtml="";
+    lastPlayers.forEach(function(p){
+      var loc=p.pos?esc(dimName(p.dimension))+" "+Math.round(p.pos[0])+", "+Math.round(p.pos[1])+", "+Math.round(p.pos[2]):"—";
+      psHtml+="<tr><td>"+head(p.uuid)+esc(p.name)+(onlineNames.indexOf(p.name)>=0?" <span class='ok'>●</span>":"")+"</td>"
+        +"<td class='num'>"+(p.playtime_h==null?"—":p.playtime_h+" h")+"</td>"
+        +"<td class='num'>"+(p.deaths==null?"—":p.deaths)+"</td>"
+        +"<td class='num'>"+(p.mob_kills==null?"—":p.mob_kills.toLocaleString())+"</td>"
+        +"<td class='num'>"+(p.sessions==null?"—":p.sessions)+"</td>"
+        +"<td class='num'>"+(p.xp_level==null?"—":p.xp_level)+"</td>"
+        +"<td>"+loc+"</td></tr>";
+    });
+    document.getElementById("playerstats").innerHTML=psHtml||"<tr><td colspan='7'>No player data yet</td></tr>";
+    renderMapButtons(); drawMap();
+    drawRace(w.race);
+    drawHeatmap(d.history_hourly);
+    // Activity
+    var aHtml="";
+    (d.activity||[]).forEach(function(e){
+      aHtml+="<div><span class='when'>"+ago(e.t)+"</span><span class='tag "+esc(e.kind)+"'>"+esc(e.kind)+"</span>"+esc(e.text)+"</div>";
+    });
+    document.getElementById("activity").innerHTML=aHtml||"<div>No recent activity</div>";
+  }catch(e){
+    document.getElementById("subtitle").textContent = "Could not reach the dashboard backend.";
+  }
+}
+refresh(); setInterval(refresh, 15000);
+searchVeins();
+window.addEventListener("resize", function(){ drawMap(); });
+</script>
+</body>
+</html>

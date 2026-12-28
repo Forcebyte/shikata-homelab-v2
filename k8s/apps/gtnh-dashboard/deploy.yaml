@@ -22,11 +22,8 @@ spec:
       automountServiceAccountToken: true
       containers:
         - name: gtnh-dashboard
-          image: python:3.14-slim
-          imagePullPolicy: Always
-          command:
-            - python
-            - /app/app.py
+          image: gtnh-dashboard:go-v1
+          imagePullPolicy: Never  # local image, imported into k3s containerd (see README)
           env:
             - name: RCON_PASSWORD
               valueFrom:
@@ -35,25 +32,16 @@ spec:
                   key: rcon-password
             - name: WORLD_DIR
               value: /world-data/World
-            # Python app: trim glibc arena / pymalloc RSS (Dec 27, 2026)
-            - name: MALLOC_ARENA_MAX
-              value: "2"
-            - name: PYTHONMALLOC
-              value: "malloc"
           ports:
             - name: http
               containerPort: 8080
               protocol: TCP
           resources:
             requests:
-              memory: "160Mi"
+              memory: "32Mi"
             limits:
-              memory: "256Mi"
+              memory: "64Mi"
           volumeMounts:
-            - name: app
-              mountPath: /app/app.py
-              subPath: app.py
-              readOnly: true
             - name: state
               mountPath: /data
             # World save (quest progress, player stats/positions), read-only.
@@ -70,9 +58,6 @@ spec:
             seccompProfile:
               type: RuntimeDefault
       volumes:
-        - name: app
-          configMap:
-            name: gtnh-dashboard-app
         - name: state
           persistentVolumeClaim:
             claimName: gtnh-dashboard-state
