@@ -50,7 +50,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: calibre-web
-          image: linuxserver/calibre-web:latest@sha256:116efb31d67d1b46481fd3e4365ef7ae65fea8c84bdc155022b49a167cd4a4ad # {"$imagepolicy": "flux-system:calibre-web"}
+          image: crocodilestick/calibre-web-automated:v4.0.8 # {"$imagepolicy": "flux-system:calibre-web"}
           readinessProbe:
             httpGet:
               path: /login
@@ -72,30 +72,26 @@ spec:
             - containerPort: 8083 # Default port for Calibre-Web
           resources:
             requests:
-              memory: "192Mi"
+              memory: "256Mi"
             limits:
-              memory: "384Mi"
+              memory: "1Gi"
           #resources:
           #  limits:
           #    memory: "1Gi"
           #    cpu: "500m"
           volumeMounts:
             - name: calibre-web-data
-              mountPath: /config # Configuration and database files
-            - name: calibre-library
-              mountPath: /books # Path to your eBook library
-            - name: qbittorrent-downloads
-              mountPath: /downloads # Path to your download folder
-            - name: custom-files
-              mountPath: /custom-files
-          lifecycle:
-            postStart:
-              exec:
-                command:
-                  - sh
-                  - -c
-                  - >
-                    cp /custom-files/kobo.py /app/calibre-web/cps/kobo.py && cp /custom-files/kobo_auth.py /app/calibre-web/cps/kobo_auth.py && cp /custom-files/kobo_sync_status.py /app/calibre-web/cps/kobo_sync_status.py
+              mountPath: /config # CWA config/app.db (shared PVC, users/Kobo tokens carry over)
+            # Library lives in the config PVC at "Calibre Library"; CWA
+            # expects it at /calibre-library. Same PVC via subPath.
+            - name: calibre-web-data
+              mountPath: /calibre-library
+              subPath: "Calibre Library"
+            # Ingest intentionally empty/unused for now: the 06:30
+            # calibre-import CronJob still owns importing from
+            # /books + /downloads. Do NOT point this at either.
+            - name: cwa-ingest
+              mountPath: /cwa-book-ingest
 
           env:
             - name: PUID
@@ -109,6 +105,10 @@ spec:
               value: "2"
             - name: PYTHONMALLOC
               value: "malloc"
+            # Behind Cloudflare + Traefik; needed for correct HTTPS
+            # OIDC redirect URIs.
+            - name: TRUSTED_PROXY_COUNT
+              value: "2"
           securityContext:
             allowPrivilegeEscalation: false
             seccompProfile:
@@ -117,15 +117,8 @@ spec:
         - name: calibre-web-data
           persistentVolumeClaim:
             claimName: calibre-web-data
-        - name: calibre-library
-          persistentVolumeClaim:
-            claimName: calibre-library
-        - name: qbittorrent-downloads
-          persistentVolumeClaim:
-            claimName: qbittorrent-downloads
-        - name: custom-files
-          configMap:
-            name: calibre-web-custom-files
+        - name: cwa-ingest
+          emptyDir: {}
 ---
 # Deployment for Calibre
 apiVersion: apps/v1
