@@ -4,7 +4,9 @@
 # "homelab" user group + --allowed-group=homelab (groups claim carries
 # group name). KieranWilson10 has no Pocket ID account yet: create one,
 # add to homelab group, passkey sign-in. Middleware/route names keep
-# github-oauth to avoid touching ~28 gated routes.
+# github-oauth to avoid touching ~28 gated routes. Hostname renamed
+# github-oauth -> auth-gate Dec 28, 2026 (Patrick approved); Pocket ID
+# client carries both callbacks during transition, old removed after.
 # Session tuning: cookie-refresh 1h (offline_access refresh token),
 # cookie-expire 72h. Pocket ID emails are unverified by default, hence
 # --insecure-oidc-allow-unverified-email (group gate is the control).
@@ -52,7 +54,7 @@ spec:
             - --reverse-proxy=true
             - --trusted-proxy-ip=10.42.0.0/24
             - --http-address=0.0.0.0:4180
-            - --redirect-url=https://github-oauth.forcebyte.org/oauth2/callback
+            - --redirect-url=https://auth-gate.forcebyte.org/oauth2/callback
             - --skip-provider-button=true
             - --set-xauthrequest=true
             - --upstream=static://200
@@ -134,7 +136,7 @@ spec:
     - web
     - websecure
   routes:
-    - match: Host(`github-oauth.forcebyte.org`) && PathPrefix(`/oauth2`)
+    - match: Host(`auth-gate.forcebyte.org`) && PathPrefix(`/oauth2`)
       kind: Rule
       priority: 100
       services:
