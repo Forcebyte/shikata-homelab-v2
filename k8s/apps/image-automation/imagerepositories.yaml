@@ -279,7 +279,7 @@ metadata:
   name: calibre-web
   namespace: flux-system
 spec:
-  image: linuxserver/calibre-web
+  image: crocodilestick/calibre-web-automated
   interval: 30m
 ---
 apiVersion: image.toolkit.fluxcd.io/v1
@@ -290,11 +290,9 @@ metadata:
 spec:
   imageRepositoryRef:
     name: calibre-web
-  filterTags:
-    pattern: "^latest$"
   policy:
-    alphabetical:
-      order: asc
+    semver:
+      range: '>=4.0.8 <5.0.0'
   digestReflectionPolicy: Always
   interval: 60m
 ---
