@@ -30,7 +30,7 @@ metadata:
   name: navidrome
   namespace: qbittorrent
 spec:
-  replicas: 1
+  replicas: 0  # parked Dec 27, 2026 with lidarr/soularr/slskd; music pipeline idle, library PVC untouched
   strategy:
     type: Recreate
   selector:
