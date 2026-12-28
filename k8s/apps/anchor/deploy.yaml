@@ -55,6 +55,8 @@ spec:
               value: "anchor"
             - name: PG_DATABASE
               value: "anchor"
+            - name: PGSSLMODE
+              value: "require"
             - name: PG_PASSWORD
               valueFrom:
                 secretKeyRef:
