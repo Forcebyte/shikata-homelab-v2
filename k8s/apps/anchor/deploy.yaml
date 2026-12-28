@@ -1,0 +1,156 @@
+# Anchor notes. External Postgres (anchor DB on existing postgres),
+# native OIDC via Pocket ID (auth.forcebyte.org) - deliberately NO
+# oauth2-proxy middleware. Secrets in-cluster only (anchor-secrets).
+# USER_SIGNUP unset until first account (admin) is registered, then set
+# registration to disabled/review in Admin -> Sign-in.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: anchor-data
+  namespace: anchor
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi
+  storageClassName: local-path
+  volumeMode: Filesystem
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: anchor
+  namespace: anchor
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: anchor
+  template:
+    metadata:
+      labels:
+        app: anchor
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+      containers:
+        - name: anchor
+          image: ghcr.io/zhfahim/anchor:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 3000
+          env:
+            - name: APP_URL
+              value: "https://notes.forcebyte.org"
+            - name: PG_HOST
+              value: "postgres.postgres.svc.cluster.local"
+            - name: PG_PORT
+              value: "5432"
+            - name: PG_USER
+              value: "anchor"
+            - name: PG_DATABASE
+              value: "anchor"
+            - name: PG_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: anchor-secrets
+                  key: PG_PASSWORD
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: anchor-secrets
+                  key: JWT_SECRET
+            - name: OIDC_ENABLED
+              value: "true"
+            - name: OIDC_PROVIDER_NAME
+              value: "Pocket ID"
+            - name: OIDC_ISSUER_URL
+              value: "https://auth.forcebyte.org"
+            - name: OIDC_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: anchor-secrets
+                  key: OIDC_CLIENT_ID
+            - name: OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: anchor-secrets
+                  key: OIDC_CLIENT_SECRET
+            - name: DISABLE_INTERNAL_AUTH
+              value: "false"
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 3000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 3000
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests:
+              memory: "128Mi"
+            limits:
+              memory: "512Mi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: anchor-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: anchor
+  namespace: anchor
+spec:
+  selector:
+    app: anchor
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 3000
+  type: ClusterIP
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: anchor
+  namespace: anchor
+  annotations:
+    external-dns.kubernetes.io/target: "140.238.159.81"
+spec:
+  ingressClassName: traefik
+  entryPoints:
+    - web
+    - websecure
+  routes:
+    - match: Host(`notes.forcebyte.org`)
+      kind: Rule
+      services:
+        - name: anchor
+          port: 3000

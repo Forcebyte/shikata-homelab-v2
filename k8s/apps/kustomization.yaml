@@ -37,6 +37,7 @@ resources:
   - ./openclaw
   - ./postgres
   - ./pocket-id
+  - ./anchor
   - ./umami
   - ./immich
   - ./rollout-latest
