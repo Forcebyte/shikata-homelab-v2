@@ -33,10 +33,62 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         fsGroup: 999
+      initContainers:
+      # Self-signed TLS cert regenerated every pod start into emptyDir
+      # (no cert-manager in cluster). Clients use sslmode=require
+      # (encryption, no CA verification), so rotation on restart is fine.
+      - name: gen-tls-cert
+        image: postgres:18@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc # {"$imagepolicy": "flux-system:postgres"}
+        imagePullPolicy: Always
+        command:
+        - /bin/sh
+        - -c
+        - |
+          set -eu
+          openssl req -new -x509 -days 3650 -nodes \
+            -out /tls/server.crt -keyout /tls/server.key \
+            -subj "/CN=postgres.postgres.svc.cluster.local" \
+            -addext "subjectAltName=DNS:postgres.postgres.svc.cluster.local,DNS:postgres.postgres,DNS:postgres"
+          chmod 600 /tls/server.key
+          chmod 644 /tls/server.crt
+        volumeMounts:
+        - name: tls
+          mountPath: /tls
+        securityContext:
+          allowPrivilegeEscalation: false
+          runAsNonRoot: true
+          runAsUser: 999
+          runAsGroup: 999
+          capabilities:
+            drop:
+            - ALL
+          seccompProfile:
+            type: RuntimeDefault
+        resources:
+          requests:
+            memory: "32Mi"
+          limits:
+            memory: "128Mi"
       containers:
       - name: postgres
         image: postgres:18@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc # {"$imagepolicy": "flux-system:postgres"}
         imagePullPolicy: Always
+        # TLS with the initContainer self-signed cert + connection/DDL
+        # logging (pgAudit is not in the postgres image). pg_hba stays
+        # host (not hostssl) so plain connections still work as fallback.
+        args:
+        - -c
+        - ssl=on
+        - -c
+        - ssl_cert_file=/tls/server.crt
+        - -c
+        - ssl_key_file=/tls/server.key
+        - -c
+        - log_connections=on
+        - -c
+        - log_disconnections=on
+        - -c
+        - log_statement=ddl
         ports:
         - containerPort: 5432
         env:
@@ -52,6 +104,9 @@ spec:
         volumeMounts:
         - name: postgres-data
           mountPath: /var/lib/postgresql
+        - name: tls
+          mountPath: /tls
+          readOnly: true
         lifecycle:
           preStop:
             exec:
@@ -88,6 +143,8 @@ spec:
       - name: postgres-data
         persistentVolumeClaim:
           claimName: postgres-data
+      - name: tls
+        emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
