@@ -36,6 +36,7 @@ resources:
   - ./rreading-glasses
   - ./openclaw
   - ./postgres
+  - ./pocket-id
   - ./umami
   - ./immich
   - ./rollout-latest
