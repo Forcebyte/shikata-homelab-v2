@@ -47,12 +47,7 @@ spec:
                 secretKeyRef:
                   name: pocket-id-secrets
                   key: ENCRYPTION_KEY
-            # TEMPORARY (Dec 28, 2026): provision oauth2-proxy OIDC client, then remove.
-            - name: STATIC_API_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: pocket-id-secrets
-                  key: STATIC_API_KEY
+            # STATIC_API_KEY used temporarily for OIDC provisioning, removed after.
             - name: DB_CONNECTION_STRING
               valueFrom:
                 secretKeyRef:
