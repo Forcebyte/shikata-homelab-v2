@@ -1,7 +1,7 @@
 # Pocket ID: passkey-only OIDC provider for apps with native OIDC
 # (Anchor, Audiobookshelf, Immich later). No GitHub upstream exists in
 # Pocket ID; sign-in is passkey. Secrets live in-cluster only
-# (pocket-id-secrets: ENCRYPTION_KEY, STATIC_API_KEY, DB_CONNECTION_STRING).
+# (pocket-id-secrets: ENCRYPTION_KEY, DB_CONNECTION_STRING).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -47,11 +47,8 @@ spec:
                 secretKeyRef:
                   name: pocket-id-secrets
                   key: ENCRYPTION_KEY
-            - name: STATIC_API_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: pocket-id-secrets
-                  key: STATIC_API_KEY
+            # STATIC_API_KEY was used once to provision OIDC clients,
+            # then removed (root-equivalent). Re-add temporarily if needed.
             - name: DB_CONNECTION_STRING
               valueFrom:
                 secretKeyRef:
