@@ -17,7 +17,7 @@ metadata:
   name: lidarr
   namespace: qbittorrent
 spec:
-  replicas: 1
+  replicas: 0  # parked Dec 27, 2026 with soularr/slskd; music pipeline idle, Navidrome stays up
   strategy:
     type: RollingUpdate
     rollingUpdate:
