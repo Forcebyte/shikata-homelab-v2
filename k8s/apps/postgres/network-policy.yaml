@@ -24,6 +24,18 @@ spec:
           podSelector:
             matchLabels:
               app: umami
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: pocket-id
+          podSelector:
+            matchLabels:
+              app: pocket-id
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: anchor
+          podSelector:
+            matchLabels:
+              app: anchor
       ports:
         - protocol: TCP
           port: 5432
