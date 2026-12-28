@@ -77,6 +77,10 @@ spec:
               value: "0"
             - name: DOTNET_GCConserveMemory
               value: "5"
+            # Cap .NET GC heap at 128Mi to trim idle RSS (~153Mi baseline Dec 27, 2026);
+            # forces more frequent GC instead of holding freed heap. Revert if search pauses/OOM.
+            - name: DOTNET_GCHeapHardLimit
+              value: "134217728"
             - name: PROWLARR__LOG__LEVEL
               value: "info"
             - name: PROWLARR__LOG__DBENABLED
