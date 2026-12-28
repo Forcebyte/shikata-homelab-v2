@@ -177,10 +177,10 @@ data:
             description: "Terraria Server (terraria.forcebyte.org:7777)"
             icon: mdi-sword
     - Infrastructure:
-        - GitHub OAuth:
-            href: https://github-oauth.forcebyte.org
-            description: OAuth Provider
-            icon: github.png
+        - Auth Gate:
+            href: https://auth-gate.forcebyte.org
+            description: Pocket ID OAuth gate
+            icon: mdi-shield-lock
         - Flux Orchestrator:
             href: https://flux.forcebyte.org
             description: GitOps CD Platform
