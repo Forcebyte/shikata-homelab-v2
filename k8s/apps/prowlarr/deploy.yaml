@@ -81,6 +81,10 @@ spec:
             # forces more frequent GC instead of holding freed heap. Revert if search pauses/OOM.
             - name: DOTNET_GCHeapHardLimit
               value: "100663296"
+            # Pocket ID gate (oauth2-proxy) is the auth layer, like Readarr (#265);
+            # API key auth still works for Readarr/indexer clients.
+            - name: PROWLARR__AUTH__METHOD
+              value: "External"
             - name: PROWLARR__LOG__LEVEL
               value: "info"
             - name: PROWLARR__LOG__DBENABLED
