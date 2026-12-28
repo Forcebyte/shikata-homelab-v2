@@ -105,10 +105,11 @@ spec:
             limits:
               memory: "512Mi"
           securityContext:
+            # Entrypoint supervisord starts as root then drops to the
+            # unprivileged service user; runAsNonRoot breaks it
+            # ("Can't drop privilege as nonroot user").
             allowPrivilegeEscalation: false
-            runAsNonRoot: true
-            runAsUser: 1000
-            runAsGroup: 1000
+            runAsUser: 0
             capabilities:
               drop:
                 - ALL
