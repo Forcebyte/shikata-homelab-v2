@@ -47,7 +47,13 @@ spec:
                 secretKeyRef:
                   name: pocket-id-secrets
                   key: ENCRYPTION_KEY
-            # STATIC_API_KEY used temporarily for OIDC provisioning, removed after.
+            # TEMPORARY (Dec 28, 2026): update oauth2-proxy callback for
+            # github-oauth -> auth-gate rename, then remove env + secret key.
+            - name: STATIC_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: pocket-id-secrets
+                  key: STATIC_API_KEY
             - name: DB_CONNECTION_STRING
               valueFrom:
                 secretKeyRef:
