@@ -156,9 +156,6 @@ spec:
             failureThreshold: 6
           imagePullPolicy: Always
           env:
-            # Cap V8 old-space to trim idle RSS (Dec 27, 2026)
-            - name: NODE_OPTIONS
-              value: "--max-old-space-size=64"
             - name: MY_POD_IP
               valueFrom:
                 fieldRef:
