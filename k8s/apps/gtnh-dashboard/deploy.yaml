@@ -35,6 +35,11 @@ spec:
                   key: rcon-password
             - name: WORLD_DIR
               value: /world-data/World
+            # Python app: trim glibc arena / pymalloc RSS (Dec 27, 2026)
+            - name: MALLOC_ARENA_MAX
+              value: "2"
+            - name: PYTHONMALLOC
+              value: "malloc"
           ports:
             - name: http
               containerPort: 8080

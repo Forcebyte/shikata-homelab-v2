@@ -104,6 +104,11 @@ spec:
               value: "1000" # Adjust to match your group ID
             - name: TZ
               value: "Etc/UTC" # Set your timezone
+            # Trim glibc arena / pymalloc RSS (Dec 27, 2026)
+            - name: MALLOC_ARENA_MAX
+              value: "2"
+            - name: PYTHONMALLOC
+              value: "malloc"
           securityContext:
             allowPrivilegeEscalation: false
             seccompProfile:
