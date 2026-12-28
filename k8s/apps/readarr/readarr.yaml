@@ -80,6 +80,10 @@ spec:
               value: "0"
             - name: DOTNET_GCConserveMemory
               value: "5"
+            # Pocket ID gate (oauth2-proxy) is the auth layer; Readarr Basic
+            # 401s were hijacked by the errors middleware into a login loop.
+            - name: READARR__AUTH__METHOD
+              value: "External"
           securityContext:
             allowPrivilegeEscalation: false
       volumes:
