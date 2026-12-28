@@ -5,8 +5,8 @@
 # group name). KieranWilson10 has no Pocket ID account yet: create one,
 # add to homelab group, passkey sign-in. Middleware/route names keep
 # github-oauth to avoid touching ~28 gated routes. Hostname renamed
-# github-oauth -> auth-gate Dec 28, 2026 (Patrick approved); Pocket ID
-# client carries both callbacks during transition, old removed after.
+# github-oauth -> auth-gate Dec 28, 2026 (Patrick approved); old host
+# DNS/route and old Pocket ID callback removed after verification.
 # Session tuning: cookie-refresh 1h (offline_access refresh token),
 # cookie-expire 72h. Pocket ID emails are unverified by default, hence
 # --insecure-oidc-allow-unverified-email (group gate is the control).
