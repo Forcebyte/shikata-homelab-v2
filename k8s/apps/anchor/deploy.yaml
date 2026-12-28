@@ -55,8 +55,11 @@ spec:
               value: "anchor"
             - name: PG_DATABASE
               value: "anchor"
+            # no-verify, not require: Anchor is Node/pg, where require
+            # verifies the cert and rejects the self-signed Postgres cert.
+            # no-verify = TLS encrypted, unverified (libpq require semantics).
             - name: PGSSLMODE
-              value: "require"
+              value: "no-verify"
             - name: PG_PASSWORD
               valueFrom:
                 secretKeyRef:
