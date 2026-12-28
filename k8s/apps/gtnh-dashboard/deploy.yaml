@@ -30,6 +30,9 @@ spec:
                 secretKeyRef:
                   name: gtnh-rcon
                   key: rcon-password
+            # World/quest JSON parsing peaks; cap Go heap so GC keeps RSS low
+            - name: GOMEMLIMIT
+              value: "40MiB"
             - name: WORLD_DIR
               value: /world-data/World
           ports:
@@ -40,7 +43,7 @@ spec:
             requests:
               memory: "32Mi"
             limits:
-              memory: "64Mi"
+              memory: "96Mi"
           volumeMounts:
             - name: state
               mountPath: /data
