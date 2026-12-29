@@ -132,6 +132,7 @@ spec:
         app.kubernetes.io/name: homepage
     spec:
       serviceAccountName: homepage
+      # Token required: homepage kubernetes widget reads cluster/pod metrics via API.
       automountServiceAccountToken: true
       dnsPolicy: ClusterFirst
       enableServiceLinks: true
@@ -264,6 +265,9 @@ spec:
             failureThreshold: 30
           securityContext:
             allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
             runAsNonRoot: true
             runAsUser: 1000
             runAsGroup: 1000

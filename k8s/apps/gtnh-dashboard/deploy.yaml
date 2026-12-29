@@ -19,6 +19,7 @@ spec:
         app: gtnh-dashboard
     spec:
       serviceAccountName: gtnh-dashboard
+      # Token required: dashboard reads metrics/deployment/pod logs via k8s API.
       automountServiceAccountToken: true
       containers:
         - name: gtnh-dashboard
@@ -54,6 +55,9 @@ spec:
               readOnly: true
           securityContext:
             allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
             runAsNonRoot: true
             runAsUser: 1000
             runAsGroup: 1000

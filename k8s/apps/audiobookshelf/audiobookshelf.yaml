@@ -125,6 +125,9 @@ spec:
               value: "--max-old-space-size=128"
           securityContext:
             allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
             runAsNonRoot: true
             runAsUser: 1000
             runAsGroup: 1000
