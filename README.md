@@ -56,3 +56,11 @@ The only *real* limitation of this is storage costs, at the moment my homelab do
 ## Non-root exceptions (H4, Dec 2026)
 
 Guaranteed non-root (runAsNonRoot) is the default for app workloads. Documented exceptions that run a root init by design and drop to an unprivileged user (PUID/PGID 1000) for the app process: linuxserver-family images (qbittorrent, lidarr, prowlarr, calibre, calibre-web) and readarr (bookshelf, s6-overlay) — forcing runAsUser breaks s6 init. Backrest runs as root deliberately (reads all PVCs for backup; PSS exception). phpmyadmin (parked) is Apache on port 80, root by design. Filestash Collabora sidecar runs root (explicit runAsUser: 0); filestash itself is non-root. Terraria-calamity has a root chown init container; the server is uid 1000. k3s infra (coredns, csi-nfs privileged, klipper-lb, local-path-provisioners, flux controllers) is upstream-managed.
+
+## k3s secrets encryption at rest (verified Dec 28, 2026)
+
+Enabled host-side (not in git): `secrets-encryption: true` in `/etc/rancher/k3s/config.yaml` on azamilab0. `k3s secrets-encrypt status`: Enabled, AES-CBC `aescbckey`, all hashes match. Verified all 106 secret rows in kine state.db carry the `k8s:enc:aescbc` prefix.
+
+Key material: `/var/lib/rancher/k3s/server/cred/encryption-config.json` (+ `encryption-state.json`), root-only 600. Losing this key makes every Secret in state.db unrecoverable — back it up off-host (password manager / encrypted backup), never commit it. It is NOT covered by Backrest PVC backups.
+
+Rollback: do not simply remove the flag while secrets are encrypted; use `k3s secrets-encrypt disable` + reencrypt per k3s docs, or restore state.db + encryption-config.json together.
