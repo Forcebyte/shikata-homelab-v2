@@ -58,6 +58,11 @@ spec:
             capabilities:
               drop:
                 - ALL
+              # go-v1 image binary is 0770 root/root; uid 1000 exec relied on
+              # DAC_OVERRIDE. Remove after rebuilding image with chmod 755
+              # (Dockerfile fixed) as go-v2.
+              add:
+                - DAC_OVERRIDE
             runAsNonRoot: true
             runAsUser: 1000
             runAsGroup: 1000
