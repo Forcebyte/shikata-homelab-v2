@@ -25,14 +25,19 @@ spec:
   egress:
     # Allow DNS
     - to:
-        - namespaceSelector: {}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
       ports:
         - protocol: UDP
           port: 53
     # Allow MySQL/MariaDB connections
     - to:
         - ipBlock:
-            cidr: 0.0.0.0/0
+            cidr: 10.0.1.170/32  # HeatWave MySQL (was 0.0.0.0/0)
       ports:
         - protocol: TCP
           port: 3306
