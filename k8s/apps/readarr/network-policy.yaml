@@ -73,7 +73,10 @@ spec:
           port: 9696
         - protocol: TCP
           port: 80
-    # Allow all other egress (metadata, etc.)
+    # Allow external HTTPS egress only (metadata, etc.)
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: 443

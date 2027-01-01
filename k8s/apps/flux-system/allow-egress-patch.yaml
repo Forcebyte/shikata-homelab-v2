@@ -1,0 +1,44 @@
+# Stage-1 egress tightening for Flux controllers: replaces the generated
+# allow-egress policy open egress ([{}]) with port-scoped rules. Kept as a
+# kustomize patch so regenerating gotk-components.yaml does not drop it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress
+  namespace: flux-system
+spec:
+  egress:
+    # DNS to CoreDNS only
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Same namespace: controllers fetch artifacts from source-controller
+    # and post events to notification-controller.
+    - to:
+        - podSelector: {}
+    # External: GitHub HTTPS + container registries (443), and SSH for
+    # the image-automation writes GitRepository (ssh://git@github.com).
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 22
+    # Kubernetes API server (post-DNAT node IP:6443, see homepage policy).
+    - to:
+        - ipBlock:
+            cidr: 10.0.1.216/32
+      ports:
+        - protocol: TCP
+          port: 6443

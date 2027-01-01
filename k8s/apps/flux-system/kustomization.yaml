@@ -3,3 +3,9 @@ kind: Kustomization
 resources:
 - gotk-components.yaml
 - gotk-sync.yaml
+patches:
+  - path: allow-egress-patch.yaml
+    target:
+      kind: NetworkPolicy
+      name: allow-egress
+      namespace: flux-system
