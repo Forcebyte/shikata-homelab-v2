@@ -145,7 +145,10 @@ spec:
       ports:
         - protocol: TCP
           port: 9696
-    # Allow all other egress
+    # Allow external HTTPS egress only
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: 443
