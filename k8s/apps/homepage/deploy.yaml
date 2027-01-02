@@ -220,6 +220,10 @@ spec:
                 secretKeyRef:
                   name: homepage-secret
                   key: umami-key
+            # Trust the internal backend-TLS CA for widget calls
+            # to HTTPS-only backends (Calibre-Web).
+            - name: NODE_EXTRA_CA_CERTS
+              value: /etc/homelab-ca/ca.crt
           resources:
             requests:
               memory: "128Mi"
@@ -230,6 +234,9 @@ spec:
               containerPort: 3000
               protocol: TCP
           volumeMounts:
+            - mountPath: /etc/homelab-ca
+              name: homelab-ca
+              readOnly: true
             - mountPath: /app/config/custom.js
               name: homepage-config
               subPath: custom.js
@@ -280,6 +287,9 @@ spec:
         - name: homepage-config
           configMap:
             name: homepage-config
+        - name: homelab-ca
+          configMap:
+            name: homelab-ca
         - name: logs
           emptyDir: {}
         - name: tmp
