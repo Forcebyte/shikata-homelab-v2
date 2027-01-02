@@ -1,0 +1,30 @@
+# Backend TLS leaf for qBittorrent WebUI native HTTPS
+# (Traefik -> qbittorrent:8080; qBittorrent serves TLS on its
+# single WebUI port once use_https + web_ui_https_cert_path/
+# web_ui_https_key_path point at this secret -- PVC-only config
+# in qBittorrent.conf, documented in k8s/apps/qbittorrent).
+# Issued by the internal CA; secret qbittorrent-tls holds
+# tls.crt/tls.key plus ca.crt (used by Traefik ServersTransport
+# rootCAsSecrets). Peer port 49155 is unrelated and untouched.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: qbittorrent
+  namespace: qbittorrent
+spec:
+  secretName: qbittorrent-tls
+  duration: 2160h
+  renewBefore: 720h
+  dnsNames:
+    - qbittorrent.qbittorrent.svc.cluster.local
+    - qbittorrent.qbittorrent.svc
+    - qbittorrent.qbittorrent
+    - qbittorrent.forcebyte.org
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    name: homelab-ca
+    kind: ClusterIssuer
+    group: cert-manager.io

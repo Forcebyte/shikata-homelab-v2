@@ -7,3 +7,4 @@ resources:
   - gtnh-dashboard-certificate.yaml
   - readarr-certificate.yaml
   - calibre-web-certificate.yaml
+  - qbittorrent-certificate.yaml
