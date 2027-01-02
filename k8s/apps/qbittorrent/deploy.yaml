@@ -52,6 +52,7 @@ spec:
             httpGet:
               path: /
               port: 8080
+              scheme: HTTPS
             initialDelaySeconds: 30
             periodSeconds: 10
             timeoutSeconds: 10
@@ -60,13 +61,14 @@ spec:
             httpGet:
               path: /
               port: 8080
+              scheme: HTTPS
             initialDelaySeconds: 120
             periodSeconds: 30
             timeoutSeconds: 10
             failureThreshold: 10
           imagePullPolicy: Always
           ports:
-            - containerPort: 8080 # Web UI port
+            - containerPort: 8080 # Web UI port, HTTPS (native TLS, see /certs mount)
             - containerPort: 49155 # Torrent port
           #resources:
           #  limits:
@@ -77,6 +79,33 @@ spec:
               mountPath: /config # Configuration files
             - name: qbittorrent-downloads
               mountPath: /downloads # Downloads directory
+            # Native backend TLS (internal CA leaf, cert PR #290).
+            # qBittorrent serves HTTP xor HTTPS on its single
+            # WebUI port 8080 -- there is no dual-stack mode --
+            # so every internal client must speak HTTPS too
+            # (Readarr download client useSsl=true + CA trust,
+            # Homepage widget https://; Prowlarr has no download
+            # client; Lidarr is parked and needs the same flip
+            # on revive). The on/off switch is PVC-only config,
+            # NOT in git: [WebUI] HTTPS\Enabled=true,
+            # HTTPS\CertificatePath=/certs/tls.crt,
+            # HTTPS\KeyPath=/certs/tls.key in
+            # /config/qBittorrent/qBittorrent.conf, set via the
+            # API (app/setPreferences use_https +
+            # web_ui_https_cert_path/web_ui_https_key_path).
+            # AuthSubnetWhitelist=10.42.0.0/16 (cluster-source
+            # login bypass behind the Pocket gate) is likewise
+            # PVC-only and unchanged. Pre-TLS backup:
+            # qBittorrent.conf.pre-tls-20270102 on the config PVC.
+            # Cert rotation needs a pod restart to pick up the
+            # new leaf. Rollback: setPreferences use_https=false
+            # (or restore the backup conf + restart), flip
+            # Readarr useSsl back to false and the Homepage
+            # widget back to http://, then revert this PR.
+            # Peer port 49155 is unrelated and untouched.
+            - name: tls
+              mountPath: /certs
+              readOnly: true
           env:
             - name: PUID
               value: "1000" # Adjust to match your user ID
@@ -106,6 +135,9 @@ spec:
         - name: qbittorrent-downloads
           persistentVolumeClaim:
             claimName: qbittorrent-downloads
+        - name: tls
+          secret:
+            secretName: qbittorrent-tls
 ---
 apiVersion: v1
 kind: Service
@@ -147,3 +179,16 @@ spec:
       services:
         - name: qbittorrent
           port: 8080
+          scheme: https
+          serversTransport: qbittorrent-backend
+---
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: qbittorrent-backend
+  namespace: qbittorrent
+spec:
+  serverName: qbittorrent.qbittorrent.svc.cluster.local
+  insecureSkipVerify: false
+  rootCAsSecrets:
+    - qbittorrent-tls
