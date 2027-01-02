@@ -55,6 +55,7 @@ spec:
             httpGet:
               path: /login
               port: 8083
+              scheme: HTTPS
             initialDelaySeconds: 30
             periodSeconds: 10
             timeoutSeconds: 5
@@ -63,13 +64,14 @@ spec:
             httpGet:
               path: /login
               port: 8083
+              scheme: HTTPS
             initialDelaySeconds: 120
             periodSeconds: 20
             timeoutSeconds: 5
             failureThreshold: 6
           imagePullPolicy: Always
           ports:
-            - containerPort: 8083 # Default port for Calibre-Web
+            - containerPort: 8083 # HTTPS (native TLS, see /certs mount below)
           resources:
             requests:
               memory: "256Mi"
@@ -92,6 +94,22 @@ spec:
             # /books + /downloads. Do NOT point this at either.
             - name: cwa-ingest
               mountPath: /cwa-book-ingest
+            # Native backend TLS (internal CA leaf, cert PR #287).
+            # CWA serves TLS on its single port 8083 once
+            # config_certfile=/certs/tls.crt and
+            # config_keyfile=/certs/tls.key are set in app.db
+            # (Admin > Basic Configuration > Server Settings; the
+            # image s6 entrypoint passes no -c/-k CLI args and
+            # there is no SSL env var, so DB config is the
+            # supported path). If the files are missing CWA logs
+            # a warning and falls back to plain HTTP.
+            # Cert rotation needs a pod restart to pick up the
+            # new leaf. Rollback: clear both DB fields (or
+            # restore the pre-TLS app.db backup), restart, then
+            # revert this PR.
+            - name: tls
+              mountPath: /certs
+              readOnly: true
 
           env:
             - name: PUID
@@ -128,6 +146,9 @@ spec:
             claimName: calibre-web-data
         - name: cwa-ingest
           emptyDir: {}
+        - name: tls
+          secret:
+            secretName: calibre-web-tls
 ---
 # Deployment for Calibre
 apiVersion: apps/v1
@@ -226,8 +247,8 @@ spec:
   selector:
     app: calibre-web
   ports:
-    - name: http
-      port: 80
+    - name: https
+      port: 443
       targetPort: 8083
   type: ClusterIP
 ---
@@ -272,7 +293,9 @@ spec:
       priority: 100
       services:
         - name: calibre-web
-          port: 80
+          port: 443
+          scheme: https
+          serversTransport: calibre-web-backend
     # Web UI: native Pocket ID OIDC in CWA (local login kept as
     # fallback), no oauth2-proxy gate.
     - match: Host(`calibre.forcebyte.org`)
@@ -280,7 +303,9 @@ spec:
       priority: 10
       services:
         - name: calibre-web
-          port: 80
+          port: 443
+          scheme: https
+          serversTransport: calibre-web-backend
 ---
 # IngressRoute for Calibre with GitHub OAuth
 apiVersion: traefik.io/v1alpha1
@@ -331,3 +356,14 @@ spec:
       services:
         - name: calibre
           port: 8081
+---
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: calibre-web-backend
+  namespace: qbittorrent
+spec:
+  serverName: calibre-web.qbittorrent.svc.cluster.local
+  insecureSkipVerify: false
+  rootCAsSecrets:
+    - calibre-web-tls
