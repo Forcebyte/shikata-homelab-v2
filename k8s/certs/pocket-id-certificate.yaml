@@ -1,0 +1,29 @@
+# Backend TLS leaf for Pocket ID native HTTPS
+# (Traefik -> pocket-id.pocket-id.svc.cluster.local:1411; Pocket ID
+# serves TLS on its single port 1411 once TLS_CERT_FILE/TLS_KEY_FILE
+# point at this secret). Issued by the internal CA; secret
+# pocket-id-tls holds tls.crt/tls.key plus ca.crt (used by Traefik
+# ServersTransport rootCAsSecrets). Cert-only PR: no traffic change
+# until the backend flip PR mounts it.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: pocket-id
+  namespace: pocket-id
+spec:
+  secretName: pocket-id-tls
+  duration: 2160h
+  renewBefore: 720h
+  dnsNames:
+    - pocket-id.pocket-id.svc.cluster.local
+    - pocket-id.pocket-id.svc
+    - pocket-id.pocket-id
+    - auth.forcebyte.org
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    name: homelab-ca
+    kind: ClusterIssuer
+    group: cert-manager.io

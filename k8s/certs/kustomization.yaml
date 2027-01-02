@@ -8,3 +8,4 @@ resources:
   - readarr-certificate.yaml
   - calibre-web-certificate.yaml
   - qbittorrent-certificate.yaml
+  - pocket-id-certificate.yaml
