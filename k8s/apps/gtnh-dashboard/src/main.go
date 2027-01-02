@@ -9,9 +9,12 @@
 package main
 
 import (
+	"crypto/tls"
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"log"
+	"net"
 	"net/http"
 	"os"
 	"sort"
@@ -46,6 +49,8 @@ var (
 	pollInterval = envInt("POLL_INTERVAL", 30)
 	stateFile    = envOr("STATE_FILE", "/data/state.json")
 	httpPort     = envInt("HTTP_PORT", 8080)
+	tlsCertFile  = os.Getenv("TLS_CERT_FILE")
+	tlsKeyFile   = os.Getenv("TLS_KEY_FILE")
 	worldDir     = envOr("WORLD_DIR", "/world-data/World")
 	worldRefresh = envInt("WORLD_REFRESH", 300)
 )
@@ -80,14 +85,14 @@ func roundN(x float64, n int) float64 {
 // ---- Dashboard state ----
 
 type sample struct {
-	T         int64    `json:"t"`
-	Online    bool     `json:"online"`
-	Players   int      `json:"players"`
-	TPS       *float64 `json:"tps"`
-	TickMs    *float64 `json:"tick_ms"`
-	Dim0Tick  *float64 `json:"dim0_tick"`
-	CPUM      *int64   `json:"cpu_m"`
-	MemMiB    *int64   `json:"mem_mib"`
+	T        int64    `json:"t"`
+	Online   bool     `json:"online"`
+	Players  int      `json:"players"`
+	TPS      *float64 `json:"tps"`
+	TickMs   *float64 `json:"tick_ms"`
+	Dim0Tick *float64 `json:"dim0_tick"`
+	CPUM     *int64   `json:"cpu_m"`
+	MemMiB   *int64   `json:"mem_mib"`
 }
 
 type event struct {
@@ -592,8 +597,65 @@ func handler(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// certReloader serves the cert-manager leaf and re-reads it when the
+// mounted secret rotates (mtime change), so renewals need no restart.
+type certReloader struct {
+	mu      sync.Mutex
+	cert    *tls.Certificate
+	certMod time.Time
+	keyMod  time.Time
+}
+
+func (c *certReloader) getCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	cs, err1 := os.Stat(tlsCertFile)
+	ks, err2 := os.Stat(tlsKeyFile)
+	if c.cert == nil || (err1 == nil && err2 == nil &&
+		(!cs.ModTime().Equal(c.certMod) || !ks.ModTime().Equal(c.keyMod))) {
+		cert, err := tls.LoadX509KeyPair(tlsCertFile, tlsKeyFile)
+		if err != nil {
+			if c.cert != nil {
+				log.Printf("tls reload failed, keeping old cert: %v", err)
+				return c.cert, nil
+			}
+			return nil, err
+		}
+		c.cert = &cert
+		if err1 == nil {
+			c.certMod = cs.ModTime()
+		}
+		if err2 == nil {
+			c.keyMod = ks.ModTime()
+		}
+		log.Printf("tls certificate loaded")
+	}
+	return c.cert, nil
+}
+
 func main() {
 	go collectorLoop()
+	addr := fmt.Sprintf("0.0.0.0:%d", httpPort)
+	if tlsCertFile != "" && tlsKeyFile != "" {
+		reloader := &certReloader{}
+		if _, err := reloader.getCertificate(nil); err != nil {
+			log.Fatalf("tls: %v", err)
+		}
+		srv := &http.Server{
+			Addr:    addr,
+			Handler: http.HandlerFunc(handler),
+			TLSConfig: &tls.Config{
+				MinVersion:     tls.VersionTLS12,
+				GetCertificate: reloader.getCertificate,
+			},
+		}
+		ln, err := net.Listen("tcp", addr)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Printf("gtnh-dashboard listening on https://%s\n", addr)
+		log.Fatal(srv.Serve(tls.NewListener(ln, srv.TLSConfig)))
+	}
 	fmt.Printf("gtnh-dashboard listening on :%d\n", httpPort)
-	http.ListenAndServe(fmt.Sprintf("0.0.0.0:%d", httpPort), http.HandlerFunc(handler))
+	log.Fatal(http.ListenAndServe(addr, http.HandlerFunc(handler)))
 }

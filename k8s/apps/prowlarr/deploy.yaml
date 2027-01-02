@@ -38,7 +38,8 @@ spec:
           readinessProbe:
             httpGet:
               path: /ping
-              port: 9696
+              port: 9697
+              scheme: HTTPS
             initialDelaySeconds: 30
             periodSeconds: 10
             timeoutSeconds: 5
@@ -46,14 +47,16 @@ spec:
           livenessProbe:
             httpGet:
               path: /ping
-              port: 9696
+              port: 9697
+              scheme: HTTPS
             initialDelaySeconds: 120
             periodSeconds: 20
             timeoutSeconds: 5
             failureThreshold: 6
           imagePullPolicy: Always
           ports:
-            - containerPort: 9696 # Default port for Prowlarr
+            - containerPort: 9696 # HTTP, internal clients (Readarr/Homepage)
+            - containerPort: 9697 # HTTPS, Traefik backend (native TLS)
           resources:
             requests:
               memory: "192Mi"
@@ -66,6 +69,9 @@ spec:
           volumeMounts:
             - name: prowlarr-config
               mountPath: /config # Configuration and database files
+            - name: tls
+              mountPath: /certs
+              readOnly: true
           env:
             - name: PUID
               value: "1000" # Adjust to match your user ID
@@ -89,6 +95,20 @@ spec:
               value: "info"
             - name: PROWLARR__LOG__DBENABLED
               value: "False"
+            # Native backend TLS (internal CA leaf, PKCS12 keystore).
+            # HTTP 9696 stays for in-cluster clients; Traefik uses 9697.
+            # Cert rotation needs a restart to pick up the new keystore.
+            - name: PROWLARR__SERVER__ENABLESSL
+              value: "True"
+            - name: PROWLARR__SERVER__SSLPORT
+              value: "9697"
+            - name: PROWLARR__SERVER__SSLCERTPATH
+              value: "/certs/keystore.p12"
+            - name: PROWLARR__SERVER__SSLCERTPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: prowlarr-p12-password
+                  key: password
           securityContext:
             allowPrivilegeEscalation: false
             seccompProfile:
@@ -106,6 +126,9 @@ spec:
         - name: prowlarr-config
           persistentVolumeClaim:
             claimName: prowlarr-config
+        - name: tls
+          secret:
+            secretName: prowlarr-tls
 ---
 apiVersion: v1
 kind: Service
@@ -119,6 +142,9 @@ spec:
     - name: http
       port: 80
       targetPort: 9696
+    - name: https
+      port: 443
+      targetPort: 9697
   type: ClusterIP
 ---
 apiVersion: traefik.io/v1alpha1
@@ -143,4 +169,17 @@ spec:
           namespace: kube-system
       services:
         - name: prowlarr
-          port: 80
+          port: 443
+          scheme: https
+          serversTransport: prowlarr-backend
+---
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: prowlarr-backend
+  namespace: prowlarr
+spec:
+  serverName: prowlarr.prowlarr.svc.cluster.local
+  insecureSkipVerify: false
+  rootCAsSecrets:
+    - prowlarr-tls

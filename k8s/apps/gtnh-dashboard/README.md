@@ -72,3 +72,12 @@ locally and imported into k3s containerd as gtnh-dashboard:go-v1
 rebuild from src/ (Dockerfile or build-image.sh), package as docker-save
 tar, sudo k3s ctr images import. Python version remains in
 configmap.yaml (not in kustomization) for revert.
+
+## Backend TLS (Jan 2, 2027, go-v2)
+
+Native HTTPS on :8443 (TLS_CERT_FILE/TLS_KEY_FILE env, cert-manager
+internal-CA leaf in gtnh-dashboard-tls secret). GetCertificate re-reads
+the mounted secret on mtime change, so renewals need no restart.
+Traefik verifies via ServersTransport rootCAsSecrets. Image go-v2
+(binary chmod 755, DAC_OVERRIDE dropped). Rollback: revert PR
+(go-v1 image remains imported).
