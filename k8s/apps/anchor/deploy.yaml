@@ -120,10 +120,61 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
+        # Backend-TLS sidecar (pilot): Anchor itself serves plain HTTP
+        # only, so Caddy terminates TLS on 8443 with the cert-manager
+        # internal-CA leaf and proxies to 127.0.0.1:3000. Plain HTTP is
+        # then reachable only inside the pod. Watcher reloads Caddy when
+        # cert-manager renews the secret (Caddy does not re-read tls
+        # files on its own).
+        - name: tls-proxy
+          image: caddy:2-alpine
+          ports:
+            - containerPort: 8443
+          command: ["/bin/sh", "/etc/caddy/run.sh"]
+          env:
+            - name: HOME
+              value: /tmp
+          readinessProbe:
+            tcpSocket:
+              port: 8443
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          resources:
+            requests:
+              memory: "16Mi"
+            limits:
+              memory: "128Mi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 1000
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: tls-cert
+              mountPath: /certs
+              readOnly: true
+            - name: tls-proxy-config
+              mountPath: /etc/caddy
+              readOnly: true
+            - name: tls-proxy-tmp
+              mountPath: /tmp
       volumes:
         - name: data
           persistentVolumeClaim:
             claimName: anchor-data
+        - name: tls-cert
+          secret:
+            secretName: anchor-tls
+        - name: tls-proxy-config
+          configMap:
+            name: anchor-tls-proxy
+        - name: tls-proxy-tmp
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
@@ -134,9 +185,9 @@ spec:
   selector:
     app: anchor
   ports:
-    - name: http
-      port: 3000
-      targetPort: 3000
+    - name: https
+      port: 8443
+      targetPort: 8443
   type: ClusterIP
 ---
 apiVersion: traefik.io/v1alpha1
@@ -156,4 +207,50 @@ spec:
       kind: Rule
       services:
         - name: anchor
-          port: 3000
+          port: 8443
+          scheme: https
+          serversTransport: anchor-backend
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: anchor-tls-proxy
+  namespace: anchor
+data:
+  Caddyfile: |
+    {
+      admin localhost:2019
+      auto_https off
+    }
+    :8443 {
+      tls /certs/tls.crt /certs/tls.key
+      reverse_proxy 127.0.0.1:3000 {
+        header_up X-Forwarded-Proto https
+      }
+    }
+  run.sh: |
+    #!/bin/sh
+    caddy run --config /etc/caddy/Caddyfile --adapter caddyfile &
+    pid=$!
+    trap 'kill $pid' TERM INT
+    hash=$(sha256sum /certs/tls.crt /certs/tls.key)
+    while sleep 60; do
+      kill -0 $pid 2>/dev/null || exit 1
+      new=$(sha256sum /certs/tls.crt /certs/tls.key)
+      if [ "$new" != "$hash" ]; then
+        caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile --force && hash="$new"
+      fi
+    done
+---
+# Traefik verifies the sidecar cert against the internal CA (ca.crt in
+# the anchor-tls secret) with SNI anchor.anchor.svc.cluster.local.
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: anchor-backend
+  namespace: anchor
+spec:
+  serverName: anchor.anchor.svc.cluster.local
+  insecureSkipVerify: false
+  rootCAsSecrets:
+    - anchor-tls
