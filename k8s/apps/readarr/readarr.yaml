@@ -107,11 +107,16 @@ spec:
                 secretKeyRef:
                   name: readarr-p12-password
                   key: password
-            # Trust the internal backend-TLS CA (in addition to
-            # the system bundle) for the qBittorrent download
-            # client over HTTPS; see ca-configmap.yaml.
+            # Trust the internal backend-TLS CA for the
+            # qBittorrent download client over HTTPS; see
+            # ca-configmap.yaml. Single dir only: .NET treats a
+            # colon-separated SSL_CERT_DIR as one literal path
+            # and silently loads nothing from it (verified
+            # Jan 2, 2027: curl trusted the CA, Readarr did
+            # not). Public CAs still come from the default
+            # SSL_CERT_FILE bundle, which stays unset.
             - name: SSL_CERT_DIR
-              value: "/etc/homelab-ca:/etc/ssl/certs"
+              value: "/etc/homelab-ca"
           securityContext:
             allowPrivilegeEscalation: false
             seccompProfile:
