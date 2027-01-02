@@ -5,9 +5,9 @@
 # leaf without disabling certificate validation. .NET/OpenSSL
 # look up CA files in SSL_CERT_DIR by subject hash, hence the
 # 02abc99a.0 key (openssl x509 -hash); ca.crt is the same PEM
-# for readability/manual checks. SSL_CERT_DIR lists this dir
-# FIRST and the system bundle second, so public TLS still works
-# (SSL_CERT_FILE alone would replace the public bundle).
+# for readability/manual checks. SSL_CERT_DIR points at this
+# dir only (see readarr.yaml); public CAs still come from the
+# default bundle file.
 # Public cert only, no key. Same PEM as
 # k8s/apps/homepage/ca-configmap.yaml; if the CA is ever
 # reissued, replace both and recompute the hash filename.
