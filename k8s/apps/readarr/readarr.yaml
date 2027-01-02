@@ -86,6 +86,8 @@ spec:
               value: "External"
           securityContext:
             allowPrivilegeEscalation: false
+            seccompProfile:
+              type: RuntimeDefault
       volumes:
         - name: readarr-data
           persistentVolumeClaim:

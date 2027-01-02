@@ -56,16 +56,4 @@ spec:
       ports:
         - protocol: TCP
           port: 5432
-    # External HTTPS: version check, icons, back-channel logout to clients
-    - to:
-        - ipBlock:
-            cidr: 0.0.0.0/0
-            except:
-              - 10.0.0.0/8
-              - 172.16.0.0/12
-              - 192.168.0.0/16
-              - 169.254.0.0/16
-              - 100.64.0.0/10
-      ports:
-        - protocol: TCP
-          port: 443
+    # No external egress: OIDC issuer only; version-check/icons/back-channel disabled by policy (Stage 3, Jan 1 2027)

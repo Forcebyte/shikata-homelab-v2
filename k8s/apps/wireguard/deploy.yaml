@@ -63,9 +63,14 @@ spec:
               value: "false"
           securityContext:
             allowPrivilegeEscalation: false
+            seccompProfile:
+              type: RuntimeDefault
             capabilities:
+              drop:
+                - ALL
               add:
                 - NET_ADMIN
+                - SYS_MODULE
           volumeMounts:
             - name: wireguard-config
               mountPath: /config

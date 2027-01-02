@@ -78,6 +78,8 @@ spec:
               memory: "8Gi"
           securityContext:
             allowPrivilegeEscalation: false
+            seccompProfile:
+              type: RuntimeDefault
       volumes:
         - name: gregtech-world
           persistentVolumeClaim:
