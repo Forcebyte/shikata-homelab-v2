@@ -3,3 +3,5 @@ kind: Kustomization
 resources:
   - internal-ca.yaml
   - anchor-certificate.yaml
+  - prowlarr-certificate.yaml
+  - gtnh-dashboard-certificate.yaml
