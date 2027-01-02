@@ -48,3 +48,11 @@ spec:
       ports:
         - protocol: TCP
           port: 6443
+    # Uptime Kuma webhook on shikatalab0 via tailnet (notification-controller
+    # POSTs flux events; the 100.64.0.0/10 except above blocks it otherwise).
+    - to:
+        - ipBlock:
+            cidr: 100.73.64.91/32
+      ports:
+        - protocol: TCP
+          port: 8091
