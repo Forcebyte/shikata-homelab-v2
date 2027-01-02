@@ -116,7 +116,10 @@ data:
             icon: qbittorrent.png
             widget:
               type: qbittorrent
-              url: http://qbittorrent.qbittorrent.svc.cluster.local:8080
+              # Internal HTTPS: qBit WebUI is TLS-only on 8080
+              # since backend TLS; homepage trusts the internal
+              # CA via NODE_EXTRA_CA_CERTS.
+              url: https://qbittorrent.qbittorrent.svc.cluster.local:8080
               username: forcebyte
               password: {{HOMEPAGE_VAR_QBITTORRENT_KEY}}
               enableLeechProgress: true
