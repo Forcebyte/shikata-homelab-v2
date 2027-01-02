@@ -9,3 +9,7 @@ patches:
       kind: NetworkPolicy
       name: allow-egress
       namespace: flux-system
+  - path: ns-pss-patch.yaml
+    target:
+      kind: Namespace
+      name: flux-system

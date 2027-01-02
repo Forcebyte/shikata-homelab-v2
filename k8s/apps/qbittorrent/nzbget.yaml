@@ -66,6 +66,17 @@ spec:
               memory: "256Mi"
           securityContext:
             allowPrivilegeEscalation: false
+            seccompProfile:
+              type: RuntimeDefault
+            capabilities:
+              drop:
+                - ALL
+              add:
+                - CHOWN
+                - DAC_OVERRIDE
+                - FOWNER
+                - SETGID
+                - SETUID
       volumes:
         - name: nzbget-config
           persistentVolumeClaim:

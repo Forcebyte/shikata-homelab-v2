@@ -236,3 +236,12 @@ spec:
       ports:
         - protocol: TCP
           port: 443
+---
+# PSS labels audit/warn only: csi-nfs is hostNetwork, enforce baseline would break it
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kube-system
+  labels:
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
