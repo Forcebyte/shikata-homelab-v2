@@ -118,6 +118,8 @@ spec:
               mountPath: /audiobooks
             - name: podcasts
               mountPath: /podcasts
+            - name: tmp
+              mountPath: /tmp
           env:
             - name: TZ
               value: "America/Toronto"
@@ -133,6 +135,7 @@ spec:
             runAsGroup: 1000
             seccompProfile:
               type: RuntimeDefault
+            readOnlyRootFilesystem: true
       volumes:
         - name: config
           persistentVolumeClaim:
@@ -146,6 +149,8 @@ spec:
         - name: podcasts
           persistentVolumeClaim:
             claimName: audiobookshelf-podcasts
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service

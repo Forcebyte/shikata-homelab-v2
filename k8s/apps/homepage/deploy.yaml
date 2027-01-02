@@ -256,6 +256,8 @@ spec:
               subPath: widgets.yaml
             - mountPath: /app/config/logs
               name: logs
+            - mountPath: /tmp
+              name: tmp
           startupProbe:
             httpGet:
               path: /
@@ -273,11 +275,14 @@ spec:
             runAsGroup: 1000
             seccompProfile:
               type: RuntimeDefault
+            readOnlyRootFilesystem: true
       volumes:
         - name: homepage-config
           configMap:
             name: homepage-config
         - name: logs
+          emptyDir: {}
+        - name: tmp
           emptyDir: {}
 ---
 apiVersion: traefik.io/v1alpha1
