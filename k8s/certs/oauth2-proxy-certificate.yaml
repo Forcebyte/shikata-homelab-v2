@@ -1,0 +1,30 @@
+# Backend TLS leaf for oauth2-proxy native HTTPS
+# (Traefik -> oauth2-proxy.kube-system.svc.cluster.local:4180;
+# oauth2-proxy serves TLS on its single port 4180 once
+# --https-address/--tls-cert-file/--tls-key-file point at this
+# secret). Issued by the internal CA; secret oauth2-proxy-tls holds
+# tls.crt/tls.key plus ca.crt (used by Traefik ServersTransport
+# rootCAsSecrets and ForwardAuth tls.caSecret). Cert-only PR: no
+# traffic change until the backend flip PR mounts it.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: oauth2-proxy
+  namespace: kube-system
+spec:
+  secretName: oauth2-proxy-tls
+  duration: 2160h
+  renewBefore: 720h
+  dnsNames:
+    - oauth2-proxy.kube-system.svc.cluster.local
+    - oauth2-proxy.kube-system.svc
+    - oauth2-proxy.kube-system
+    - auth-gate.forcebyte.org
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    name: homelab-ca
+    kind: ClusterIssuer
+    group: cert-manager.io

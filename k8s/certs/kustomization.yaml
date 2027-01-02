@@ -9,3 +9,4 @@ resources:
   - calibre-web-certificate.yaml
   - qbittorrent-certificate.yaml
   - pocket-id-certificate.yaml
+  - oauth2-proxy-certificate.yaml
