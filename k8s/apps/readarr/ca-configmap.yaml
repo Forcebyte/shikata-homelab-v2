@@ -1,0 +1,43 @@
+# Public cert of the internal backend-TLS CA (homelab-ca,
+# k8s/certs/internal-ca.yaml; 10y root, expires 2036-12-30).
+# Readarr trusts it via SSL_CERT_DIR so its qBittorrent download
+# client can use HTTPS (useSsl=true) to the WebUI backend TLS
+# leaf without disabling certificate validation. .NET/OpenSSL
+# look up CA files in SSL_CERT_DIR by subject hash, hence the
+# 02abc99a.0 key (openssl x509 -hash); ca.crt is the same PEM
+# for readability/manual checks. SSL_CERT_DIR lists this dir
+# FIRST and the system bundle second, so public TLS still works
+# (SSL_CERT_FILE alone would replace the public bundle).
+# Public cert only, no key. Same PEM as
+# k8s/apps/homepage/ca-configmap.yaml; if the CA is ever
+# reissued, replace both and recompute the hash filename.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: homelab-ca
+  namespace: qbittorrent
+data:
+  ca.crt: |
+    -----BEGIN CERTIFICATE-----
+    MIIBgDCCASagAwIBAgIUbgX/k7jvLwnG8mzMx2Fi6gRO9pIwCgYIKoZIzj0EAwIw
+    HjEcMBoGA1UEAxMTaG9tZWxhYi1pbnRlcm5hbC1jYTAeFw0yNzAxMDIwNzQ2MDRa
+    Fw0zNjEyMzAwNzQ2MDRaMB4xHDAaBgNVBAMTE2hvbWVsYWItaW50ZXJuYWwtY2Ew
+    WTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQgp2taa3hKdaU1BTxrnokVdj2vOJtF
+    mA2jXbej7scQBPBUoSssshlXkmnR8TzJ3mKe7YOUNNknl8wvG8dFXwNqo0IwQDAO
+    BgNVHQ8BAf8EBAMCAoQwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4EFgQUw0Q62zpK
+    xw38n+SCvxyVMRL6pIgwCgYIKoZIzj0EAwIDSAAwRQIhAIqsrpeSk1HqhT1cyoyF
+    i/D1bdaGSuUqYr1sMYHVLuJnAiBucJwJq9Hm+MnyZTg8IIrRRsVSIk5B4KopIXsl
+    aplG4Q==
+    -----END CERTIFICATE-----
+  02abc99a.0: |
+    -----BEGIN CERTIFICATE-----
+    MIIBgDCCASagAwIBAgIUbgX/k7jvLwnG8mzMx2Fi6gRO9pIwCgYIKoZIzj0EAwIw
+    HjEcMBoGA1UEAxMTaG9tZWxhYi1pbnRlcm5hbC1jYTAeFw0yNzAxMDIwNzQ2MDRa
+    Fw0zNjEyMzAwNzQ2MDRaMB4xHDAaBgNVBAMTE2hvbWVsYWItaW50ZXJuYWwtY2Ew
+    WTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQgp2taa3hKdaU1BTxrnokVdj2vOJtF
+    mA2jXbej7scQBPBUoSssshlXkmnR8TzJ3mKe7YOUNNknl8wvG8dFXwNqo0IwQDAO
+    BgNVHQ8BAf8EBAMCAoQwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4EFgQUw0Q62zpK
+    xw38n+SCvxyVMRL6pIgwCgYIKoZIzj0EAwIDSAAwRQIhAIqsrpeSk1HqhT1cyoyF
+    i/D1bdaGSuUqYr1sMYHVLuJnAiBucJwJq9Hm+MnyZTg8IIrRRsVSIk5B4KopIXsl
+    aplG4Q==
+    -----END CERTIFICATE-----
