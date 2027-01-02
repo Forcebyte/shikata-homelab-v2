@@ -5,3 +5,4 @@ resources:
   - anchor-certificate.yaml
   - prowlarr-certificate.yaml
   - gtnh-dashboard-certificate.yaml
+  - readarr-certificate.yaml
