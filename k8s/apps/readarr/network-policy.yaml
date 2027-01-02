@@ -21,7 +21,7 @@ spec:
               app.kubernetes.io/name: traefik
       ports:
         - protocol: TCP
-          port: 8787
+          port: 8788
     # Allow from homepage
     - from:
         - namespaceSelector:

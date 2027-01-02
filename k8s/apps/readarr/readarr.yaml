@@ -40,7 +40,8 @@ spec:
           readinessProbe:
             httpGet:
               path: /ping
-              port: 8787
+              port: 8788
+              scheme: HTTPS
             initialDelaySeconds: 30
             periodSeconds: 10
             timeoutSeconds: 5
@@ -48,13 +49,15 @@ spec:
           livenessProbe:
             httpGet:
               path: /ping
-              port: 8787
+              port: 8788
+              scheme: HTTPS
             initialDelaySeconds: 120
             periodSeconds: 20
             timeoutSeconds: 5
             failureThreshold: 9
           ports:
-            - containerPort: 8787 # Default port for Readarr
+            - containerPort: 8787 # HTTP, internal clients (Homepage/Prowlarr)
+            - containerPort: 8788 # HTTPS, Traefik backend (native TLS)
           resources:
             requests:
               memory: "192Mi"
@@ -67,6 +70,9 @@ spec:
               mountPath: /books # Path to your eBook library
             - name: qbittorrent-downloads
               mountPath: /downloads # Path to your download folder
+            - name: tls
+              mountPath: /certs
+              readOnly: true
           env:
             - name: METADATA_URL
               value: "http://rreading-glasses.qbittorrent.svc.cluster.local:8788"
@@ -84,6 +90,20 @@ spec:
             # 401s were hijacked by the errors middleware into a login loop.
             - name: READARR__AUTH__METHOD
               value: "External"
+            # Native backend TLS (internal CA leaf, PKCS12 keystore).
+            # HTTP 8787 stays for in-cluster clients; Traefik uses 8788.
+            # Cert rotation needs a restart to pick up the new keystore.
+            - name: READARR__SERVER__ENABLESSL
+              value: "True"
+            - name: READARR__SERVER__SSLPORT
+              value: "8788"
+            - name: READARR__SERVER__SSLCERTPATH
+              value: "/certs/keystore.p12"
+            - name: READARR__SERVER__SSLCERTPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: readarr-p12-password
+                  key: password
           securityContext:
             allowPrivilegeEscalation: false
             seccompProfile:
@@ -98,6 +118,9 @@ spec:
         - name: qbittorrent-downloads
           persistentVolumeClaim:
             claimName: qbittorrent-downloads
+        - name: tls
+          secret:
+            secretName: readarr-tls
 ---
 apiVersion: v1
 kind: Service
@@ -111,6 +134,9 @@ spec:
     - name: http
       port: 80
       targetPort: 8787
+    - name: https
+      port: 443
+      targetPort: 8788
   type: ClusterIP
 ---
 apiVersion: traefik.io/v1alpha1
@@ -135,4 +161,17 @@ spec:
           namespace: kube-system
       services:
         - name: readarr
-          port: 80
+          port: 443
+          scheme: https
+          serversTransport: readarr-backend
+---
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: readarr-backend
+  namespace: qbittorrent
+spec:
+  serverName: readarr.qbittorrent.svc.cluster.local
+  insecureSkipVerify: false
+  rootCAsSecrets:
+    - readarr-tls
