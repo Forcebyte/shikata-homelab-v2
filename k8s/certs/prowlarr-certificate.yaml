@@ -1,0 +1,32 @@
+# Backend TLS leaf for Prowlarr native HTTPS (Traefik -> prowlarr:9697).
+# Servarr needs PKCS12: keystores.pkcs12 adds keystore.p12 to the secret,
+# encrypted with the live-only prowlarr-p12-password secret (not in git;
+# recreate before this cert if the namespace is ever rebuilt).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: prowlarr
+  namespace: prowlarr
+spec:
+  secretName: prowlarr-tls
+  duration: 2160h
+  renewBefore: 720h
+  dnsNames:
+    - prowlarr.prowlarr.svc.cluster.local
+    - prowlarr.prowlarr.svc
+    - prowlarr.prowlarr
+    - prowlarr.forcebyte.org
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  keystores:
+    pkcs12:
+      create: true
+      passwordSecretRef:
+        name: prowlarr-p12-password
+        key: password
+  issuerRef:
+    name: homelab-ca
+    kind: ClusterIssuer
+    group: cert-manager.io
