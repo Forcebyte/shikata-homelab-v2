@@ -1,0 +1,28 @@
+# Backend TLS leaf for Calibre-Web-Automated native HTTPS
+# (Traefik -> calibre-web:8083; CWA serves TLS on its single port
+# once config_certfile/config_keyfile point at this secret).
+# Issued by the internal CA; secret calibre-web-tls holds
+# tls.crt/tls.key plus ca.crt (used by Traefik ServersTransport
+# rootCAsSecrets).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: calibre-web
+  namespace: qbittorrent
+spec:
+  secretName: calibre-web-tls
+  duration: 2160h
+  renewBefore: 720h
+  dnsNames:
+    - calibre-web.qbittorrent.svc.cluster.local
+    - calibre-web.qbittorrent.svc
+    - calibre-web.qbittorrent
+    - calibre.forcebyte.org
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    name: homelab-ca
+    kind: ClusterIssuer
+    group: cert-manager.io

@@ -6,3 +6,4 @@ resources:
   - prowlarr-certificate.yaml
   - gtnh-dashboard-certificate.yaml
   - readarr-certificate.yaml
+  - calibre-web-certificate.yaml
