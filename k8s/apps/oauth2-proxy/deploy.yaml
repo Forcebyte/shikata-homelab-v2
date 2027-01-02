@@ -12,6 +12,17 @@
 # --insecure-oidc-allow-unverified-email (group gate is the control).
 # Secrets: client ID/secret in oauth2-proxy-pocket-secret; cookie secret
 # in oauth2-proxy-secret (created out-of-band, not in git).
+# Backend TLS (Jan 2, 2027, last service): native HTTPS on the single
+# port 4180 with an internal-CA leaf (cert PR #296, secret
+# oauth2-proxy-tls mounted at /certs); plain HTTP listener disabled
+# (--http-address=-). All three Traefik paths to it verify the
+# internal CA, no insecureSkipVerify: auth-gate IngressRoute and the
+# errors middleware via the oauth2-proxy-backend ServersTransport,
+# ForwardAuth via tls.caSecret (ca.crt in the same secret).
+# --redirect-url and the Pocket ID issuer stay the public https hosts,
+# so only the Traefik->pod hop changed. Service port stays 4180, so
+# NetworkPolicies did not change. Cert rotation needs a pod restart
+# to pick up the new leaf. Rollback: revert this PR.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -53,7 +64,12 @@ spec:
             - --whitelist-domain=.forcebyte.org
             - --reverse-proxy=true
             - --trusted-proxy-ip=10.42.0.0/24
-            - --http-address=0.0.0.0:4180
+            # Native backend TLS (internal CA leaf, cert PR #296):
+            # HTTPS-only on 4180, plain HTTP listener disabled.
+            - --http-address=-
+            - --https-address=0.0.0.0:4180
+            - --tls-cert-file=/certs/tls.crt
+            - --tls-key-file=/certs/tls.key
             - --redirect-url=https://auth-gate.forcebyte.org/oauth2/callback
             - --skip-provider-button=true
             - --set-xauthrequest=true
@@ -75,17 +91,20 @@ spec:
                   name: oauth2-proxy-secret
                   key: cookieSecret
           ports:
-            - containerPort: 4180
+            - name: https
+              containerPort: 4180 # HTTPS (native TLS, see /certs mount)
           readinessProbe:
             httpGet:
               path: /ping
               port: 4180
+              scheme: HTTPS
             initialDelaySeconds: 2
             periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /ping
               port: 4180
+              scheme: HTTPS
             initialDelaySeconds: 10
             periodSeconds: 30
           resources:
@@ -106,6 +125,14 @@ spec:
                 - ALL
             seccompProfile:
               type: RuntimeDefault
+          volumeMounts:
+            - name: tls
+              mountPath: /certs
+              readOnly: true
+      volumes:
+        - name: tls
+          secret:
+            secretName: oauth2-proxy-tls
 ---
 apiVersion: v1
 kind: Service
@@ -116,7 +143,8 @@ spec:
   selector:
     app: oauth2-proxy
   ports:
-    - protocol: TCP
+    - name: https
+      protocol: TCP
       port: 4180
       targetPort: 4180
   type: ClusterIP
@@ -142,6 +170,8 @@ spec:
       services:
         - name: oauth2-proxy
           port: 4180
+          scheme: https
+          serversTransport: oauth2-proxy-backend
 ---
 # ForwardAuth check against oauth2-proxy; referenced by the github-oauth
 # chain Middleware below.
@@ -152,7 +182,12 @@ metadata:
   namespace: kube-system
 spec:
   forwardAuth:
-    address: http://oauth2-proxy.kube-system.svc.cluster.local:4180/oauth2/auth
+    address: https://oauth2-proxy.kube-system.svc.cluster.local:4180/oauth2/auth
+    # Verify oauth2-proxy's internal-CA leaf (ca.crt in the secret);
+    # ForwardAuth does not use ServersTransport, it has its own TLS.
+    tls:
+      caSecret: oauth2-proxy-tls
+      insecureSkipVerify: false
     trustForwardHeader: true
     # Bound the auth response body; unset logs a DoS warning per request
     # through this middleware. /oauth2/auth replies are 202/401 with a
@@ -176,6 +211,8 @@ spec:
     service:
       name: oauth2-proxy
       port: 4180
+      scheme: https
+      serversTransport: oauth2-proxy-backend
     query: "/oauth2/sign_in?rd={url}"
     # Without this, Traefik serves oauth2-proxy redirect under the
     # original 401 status and browsers do not follow it.
@@ -196,3 +233,16 @@ spec:
     middlewares:
       - name: github-oauth-errors
       - name: github-oauth-forwardauth
+---
+# Traefik -> oauth2-proxy HTTPS verification (auth-gate route and the
+# errors middleware service above; ForwardAuth uses tls.caSecret).
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: oauth2-proxy-backend
+  namespace: kube-system
+spec:
+  serverName: oauth2-proxy.kube-system.svc.cluster.local
+  insecureSkipVerify: false
+  rootCAsSecrets:
+    - oauth2-proxy-tls
