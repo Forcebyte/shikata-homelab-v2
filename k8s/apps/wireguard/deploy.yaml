@@ -71,6 +71,11 @@ spec:
               add:
                 - NET_ADMIN
                 - SYS_MODULE
+                - CHOWN
+                - DAC_OVERRIDE
+                - FOWNER
+                - SETGID
+                - SETUID
           volumeMounts:
             - name: wireguard-config
               mountPath: /config
