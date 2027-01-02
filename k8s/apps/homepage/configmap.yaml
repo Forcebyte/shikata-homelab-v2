@@ -98,9 +98,11 @@ data:
             icon: calibre.png
             widget:
               type: calibreweb
-              # Public URL: CWA backend is HTTPS-only (internal CA,
-              # not trusted by homepage) since backend TLS.
-              url: https://calibre.forcebyte.org
+              # Internal HTTPS: CWA backend is TLS-only since
+              # backend TLS; homepage trusts the internal CA via
+              # NODE_EXTRA_CA_CERTS. (Public URL hits a Cloudflare
+              # bot challenge from the widget fetch.)
+              url: https://calibre-web.qbittorrent.svc.cluster.local
               username: forcebyte
               password: {{HOMEPAGE_VAR_CALIBRE_KEY}}
         - Calibre Reader:

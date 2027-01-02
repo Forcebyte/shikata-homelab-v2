@@ -4,4 +4,5 @@ namespace: homepage
 resources:
   - deploy.yaml
   - configmap.yaml
+  - ca-configmap.yaml
   - network-policy.yaml

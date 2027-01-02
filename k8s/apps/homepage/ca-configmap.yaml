@@ -1,0 +1,25 @@
+# Public cert of the internal backend-TLS CA (homelab-ca,
+# k8s/certs/internal-ca.yaml; 10y root, expires 2036-12-30).
+# Homepage trusts it via NODE_EXTRA_CA_CERTS so widgets can call
+# HTTPS-only backends (Calibre-Web) over the cluster network.
+# Public cert only, no key. If the CA is ever reissued, replace
+# this PEM (kubectl -n qbittorrent get secret calibre-web-tls
+# -o jsonpath='{.data.ca\.crt}' | base64 -d).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: homelab-ca
+  namespace: homepage
+data:
+  ca.crt: |
+    -----BEGIN CERTIFICATE-----
+    MIIBgDCCASagAwIBAgIUbgX/k7jvLwnG8mzMx2Fi6gRO9pIwCgYIKoZIzj0EAwIw
+    HjEcMBoGA1UEAxMTaG9tZWxhYi1pbnRlcm5hbC1jYTAeFw0yNzAxMDIwNzQ2MDRa
+    Fw0zNjEyMzAwNzQ2MDRaMB4xHDAaBgNVBAMTE2hvbWVsYWItaW50ZXJuYWwtY2Ew
+    WTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQgp2taa3hKdaU1BTxrnokVdj2vOJtF
+    mA2jXbej7scQBPBUoSssshlXkmnR8TzJ3mKe7YOUNNknl8wvG8dFXwNqo0IwQDAO
+    BgNVHQ8BAf8EBAMCAoQwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4EFgQUw0Q62zpK
+    xw38n+SCvxyVMRL6pIgwCgYIKoZIzj0EAwIDSAAwRQIhAIqsrpeSk1HqhT1cyoyF
+    i/D1bdaGSuUqYr1sMYHVLuJnAiBucJwJq9Hm+MnyZTg8IIrRRsVSIk5B4KopIXsl
+    aplG4Q==
+    -----END CERTIFICATE-----
