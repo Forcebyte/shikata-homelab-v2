@@ -11,6 +11,8 @@ spec:
     - Ingress
     - Egress
   ingress:
+    # Traefik -> pod HTTPS on 1411 (backend TLS, Jan 2, 2027;
+    # port unchanged from the plain-HTTP era)
     - from:
         - namespaceSelector:
             matchLabels:
@@ -22,6 +24,8 @@ spec:
         - protocol: TCP
           port: 1411
     # OIDC clients fetching discovery/JWKS in-cluster if pointed internal
+    # (they use the public issuer today; in-cluster 1411 is now HTTPS
+    # with the internal CA, so a client here would need CA trust)
     - from:
         - namespaceSelector:
             matchLabels:
