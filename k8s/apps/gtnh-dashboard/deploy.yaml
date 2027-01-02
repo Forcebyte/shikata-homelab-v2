@@ -23,7 +23,7 @@ spec:
       automountServiceAccountToken: true
       containers:
         - name: gtnh-dashboard
-          image: gtnh-dashboard:go-v1
+          image: gtnh-dashboard:go-v2
           imagePullPolicy: Never  # local image, imported into k3s containerd (see README)
           env:
             - name: RCON_PASSWORD
@@ -36,9 +36,17 @@ spec:
               value: "40MiB"
             - name: WORLD_DIR
               value: /world-data/World
+            # Native backend TLS (internal CA leaf, auto-reloads on
+            # secret rotation). HTTP_PORT is the TLS listen port here.
+            - name: HTTP_PORT
+              value: "8443"
+            - name: TLS_CERT_FILE
+              value: /certs/tls.crt
+            - name: TLS_KEY_FILE
+              value: /certs/tls.key
           ports:
-            - name: http
-              containerPort: 8080
+            - name: https
+              containerPort: 8443
               protocol: TCP
           resources:
             requests:
@@ -48,6 +56,9 @@ spec:
           volumeMounts:
             - name: state
               mountPath: /data
+            - name: tls
+              mountPath: /certs
+              readOnly: true
             # World save (quest progress, player stats/positions), read-only.
             # Same-node second mount of the RWO local-path PVC.
             - name: world
@@ -58,11 +69,6 @@ spec:
             capabilities:
               drop:
                 - ALL
-              # go-v1 image binary is 0770 root/root; uid 1000 exec relied on
-              # DAC_OVERRIDE. Remove after rebuilding image with chmod 755
-              # (Dockerfile fixed) as go-v2.
-              add:
-                - DAC_OVERRIDE
             runAsNonRoot: true
             runAsUser: 1000
             runAsGroup: 1000
@@ -70,6 +76,9 @@ spec:
             seccompProfile:
               type: RuntimeDefault
       volumes:
+        - name: tls
+          secret:
+            secretName: gtnh-dashboard-tls
         - name: state
           persistentVolumeClaim:
             claimName: gtnh-dashboard-state
@@ -86,10 +95,10 @@ metadata:
 spec:
   type: ClusterIP
   ports:
-    - port: 8080
-      targetPort: http
+    - port: 8443
+      targetPort: https
       protocol: TCP
-      name: http
+      name: https
   selector:
     app: gtnh-dashboard
 ---
@@ -114,7 +123,9 @@ spec:
           namespace: kube-system
       services:
         - name: gtnh-dashboard
-          port: 8080
+          port: 8443
+          scheme: https
+          serversTransport: gtnh-dashboard-backend
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -128,3 +139,14 @@ spec:
   resources:
     requests:
       storage: 100Mi
+---
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: gtnh-dashboard-backend
+  namespace: gregtech
+spec:
+  serverName: gtnh-dashboard.gregtech.svc.cluster.local
+  insecureSkipVerify: false
+  rootCAsSecrets:
+    - gtnh-dashboard-tls

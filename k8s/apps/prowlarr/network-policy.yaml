@@ -21,7 +21,7 @@ spec:
               app.kubernetes.io/name: traefik
       ports:
         - protocol: TCP
-          port: 9696
+          port: 9697
     # Allow traffic from qbittorrent namespace (readarr, etc.)
     - from:
         - namespaceSelector:
