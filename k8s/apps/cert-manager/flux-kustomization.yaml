@@ -1,0 +1,17 @@
+# Certificates live in ./k8s/certs under their own Flux Kustomization:
+# the main ./k8s/apps apply dry-runs everything at once and fails before
+# cert-manager CRDs exist. This one retries until CRDs are installed.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: certs
+  namespace: flux-system
+spec:
+  interval: 1m
+  path: ./k8s/certs
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: flux-system
