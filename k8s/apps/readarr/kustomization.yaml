@@ -3,3 +3,4 @@ kind: Kustomization
 resources:
   - readarr.yaml
   - network-policy.yaml
+  - ca-configmap.yaml

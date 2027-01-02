@@ -73,6 +73,9 @@ spec:
             - name: tls
               mountPath: /certs
               readOnly: true
+            - name: homelab-ca
+              mountPath: /etc/homelab-ca
+              readOnly: true
           env:
             - name: METADATA_URL
               value: "http://rreading-glasses.qbittorrent.svc.cluster.local:8788"
@@ -104,6 +107,11 @@ spec:
                 secretKeyRef:
                   name: readarr-p12-password
                   key: password
+            # Trust the internal backend-TLS CA (in addition to
+            # the system bundle) for the qBittorrent download
+            # client over HTTPS; see ca-configmap.yaml.
+            - name: SSL_CERT_DIR
+              value: "/etc/homelab-ca:/etc/ssl/certs"
           securityContext:
             allowPrivilegeEscalation: false
             seccompProfile:
@@ -121,6 +129,9 @@ spec:
         - name: tls
           secret:
             secretName: readarr-tls
+        - name: homelab-ca
+          configMap:
+            name: homelab-ca
 ---
 apiVersion: v1
 kind: Service
