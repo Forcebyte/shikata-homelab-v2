@@ -38,6 +38,7 @@ resources:
   - ./postgres
   - ./pocket-id
   - ./anchor
+  - ./cert-manager
   - ./umami
   - ./immich
   - ./rollout-latest

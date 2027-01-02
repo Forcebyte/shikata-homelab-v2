@@ -1,0 +1,25 @@
+# Backend TLS leaf for the Anchor sidecar (Traefik -> anchor:8443).
+# Issued by the internal CA; secret anchor-tls holds tls.crt/tls.key
+# plus ca.crt (used by Traefik ServersTransport rootCAsSecrets).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: anchor
+  namespace: anchor
+spec:
+  secretName: anchor-tls
+  duration: 2160h
+  renewBefore: 720h
+  dnsNames:
+    - anchor.anchor.svc.cluster.local
+    - anchor.anchor.svc
+    - anchor.anchor
+    - notes.forcebyte.org
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    name: homelab-ca
+    kind: ClusterIssuer
+    group: cert-manager.io
